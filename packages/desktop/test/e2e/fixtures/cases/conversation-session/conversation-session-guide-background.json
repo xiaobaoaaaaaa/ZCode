@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-guide-background",
+  "spec": "./test/e2e/conversation-session/execution/conversation-session-guide-background.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-guide-background.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "gi07-title",
+      "kind": "common",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "gi07-follow-up",
+      "kind": "common",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Bash-launch",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Bash-done",
+      "kind": "main",
+      "timingPolicy": "task-notification",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Bash-guided",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Agent-launch",
+      "kind": "main",
+      "timingPolicy": "fast-tool-use",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Agent-done",
+      "kind": "main",
+      "timingPolicy": "task-notification",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "Agent-guided",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    },
+    {
+      "id": "gi07-child",
+      "kind": "subagent",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+    }
+  ]
+}

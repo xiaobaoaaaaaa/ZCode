@@ -609,6 +609,51 @@ describe("NodeExecutionAdapter", () => {
     }
   });
 
+  it("hands a running command to the background on guide before its timeout", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zcode-guide-handoff-"));
+    const adapter = new NodeExecutionAdapter({ outputRootDir: root });
+    const release = join(root, "release");
+    const unsubscribe = vi.fn();
+    const parent = new AbortController();
+    try {
+      const result = await adapter.runBashWithBackgroundLifecycle(
+        {
+          command: {
+            mode: "argv",
+            file: process.execPath,
+            args: [
+              "-e",
+              "const timer = setInterval(() => { if(require('fs').existsSync(process.argv[1])) {clearInterval(timer);process.exitCode=7;} }, 20)",
+              release,
+            ],
+          },
+          timeoutMs: 60000,
+        },
+        { mode: "auto_on_timeout" },
+        {
+          signal: parent.signal,
+          subscribeToUserGuide: (handoff) => {
+            handoff();
+            return unsubscribe;
+          },
+        },
+      );
+      expect(result.kind).toBe("backgrounded");
+      if (result.kind !== "backgrounded") throw new Error("expected running command");
+      expect(result.byUserGuide).toBe(true);
+      expect(unsubscribe).toHaveBeenCalledOnce();
+      parent.abort();
+      await writeFile(release, "done");
+      expect(await adapter.waitForBackgroundTask(result.task.taskId)).toMatchObject({
+        status: "failed",
+        result: { exitCode: 7 },
+      });
+    } finally {
+      await adapter.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it("stops forwarding foreground progress after auto-backgrounding", async () => {
     const root = await mkdtemp(join(tmpdir(), "zcode-exec-auto-background-progress-"));
     const adapter = new NodeExecutionAdapter({

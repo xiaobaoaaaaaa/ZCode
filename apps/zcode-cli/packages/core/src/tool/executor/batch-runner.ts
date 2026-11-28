@@ -39,6 +39,7 @@ export async function executeToolBatch(
     const batchResults = await Promise.all(
       batch.map((tc) =>
         executeOne(tc, {
+          subscribeToUserGuide: options?.subscribeToUserGuide,
           pluginDiscoveryUi: options?.pluginDiscoveryUi,
           automationTurn: options?.automationTurn,
           automationId: options?.automationId,
@@ -82,6 +83,11 @@ export async function* executeToolSchedule(
     yield { type: "batch_start", parallelGroupIndex: groupIndex, toolCallIds: group };
 
     const groupResults = await executeBatch(groupTools, {
+      // 后续串行组可能依赖当前工具真正完成；只有末组才允许引导提前释放前台等待。
+      subscribeToUserGuide:
+        groupIndex === schedule.parallelGroups.length - 1
+          ? options?.subscribeToUserGuide
+          : undefined,
       pluginDiscoveryUi: options?.pluginDiscoveryUi,
       automationTurn: options?.automationTurn,
       automationId: options?.automationId,

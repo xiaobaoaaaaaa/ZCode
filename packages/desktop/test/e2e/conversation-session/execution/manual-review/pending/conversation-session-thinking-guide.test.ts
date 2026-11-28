@@ -1,3 +1,4 @@
+import { releaseControlledReplay } from "#e2e/helpers/controlled-replay";
 import { prepareIncomingMessageCapability } from "#e2e/helpers/incoming-message-capability";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import {
@@ -34,9 +35,18 @@ describe("思考阶段引导 GI01/GI06", () => {
       timeout: 15000,
       timeoutMsg: "未进入受控思考阶段",
     });
+    const oldRowId = await browser.execute(
+      () =>
+        Array.from(document.querySelectorAll<HTMLElement>("[data-row-id]")).find((row) =>
+          row.innerText.includes("E2E_THINKING_WAIT"),
+        )?.dataset.rowId,
+    );
+    expect(oldRowId).toBeTruthy();
     await sendV4Prompt("E2E_THINKING_GUIDE_NEW");
     // 首请求在 fixture 中还需等待 60 秒；这里必须提前收到包含 guide 的真实 provider 请求。
     await waitForUpstreamRequestContaining("E2E_THINKING_GUIDE_NEW", 15000);
+    await $(`[data-row-id="${oldRowId}"]`).waitForExist({ reverse: true, timeout: 15000 });
+    await releaseControlledReplay("upstream-thinking-guide-new");
     await waitForV4AssistantMessageContaining("thinking-guide-applied", 15000);
     await waitForV4UserMessageContaining("E2E_THINKING_GUIDE_NEW");
     const after = await getV4ConversationState();
@@ -45,7 +55,7 @@ describe("思考阶段引导 GI01/GI06", () => {
     expect(after.queueCount).toBe(0);
     const requests = await getUpstreamRequestEvidence({
       includes: ["E2E_THINKING_GUIDE_BASE"],
-      excludes: ["Generate a concise title"],
+      excludes: ["Generate a concise title", "追问生成器"],
     });
     expect(requests).toHaveLength(2);
     expect(JSON.stringify(requests[1]!.requestJson)).not.toContain("E2E_THINKING_WAIT");

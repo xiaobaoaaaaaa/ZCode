@@ -436,3 +436,5 @@ The notification brings no human input of its own: apart from the user's own mes
 追加 guide 维持当前 turn，随后按消费顺序注入 human → peer/task，验证相邻来源不跨输入移动。
 SendMessage 的 summary 规则见 `07-subagent.md`「SendMessage 当前范围」：summary 只用于 UI 预览，child 只收到
 message。E2E 用空白 summary 验证它不进入 child 输入。
+
+普通用户 guide 在 Bash/Agent 执行期间的同轮交接、后台回执与通知见 [GI07](../../../../../../docs/chat/thinking-guide-interruption.md#gi07-用户引导到达正在执行的工具)。工具配对仍在整批提交后完成。

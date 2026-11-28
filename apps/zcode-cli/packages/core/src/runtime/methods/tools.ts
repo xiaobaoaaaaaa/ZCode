@@ -33,6 +33,7 @@ import type {
   ExecuteToolsResult,
 } from "../types.js";
 import type { AgentRuntimeInternal } from "../internal.js";
+import { subscribeToPendingUserGuide } from "./steering.js";
 import { createMcpToolDisplay } from "../../tool/executor/result-display.js";
 
 export async function scheduleTools(
@@ -80,7 +81,12 @@ export async function executeTools(
     parallelGroups: schedule.parallelGroups.length,
   });
 
+  const owner = this.activeTurn;
   const generator = this.executor.executeSchedule(executableCalls, schedule, {
+    subscribeToUserGuide:
+      owner?.kind === "regular" && owner.turnId === traceContext.turnId
+        ? (handoff) => subscribeToPendingUserGuide(this, owner, handoff)
+        : undefined,
     pluginDiscoveryUi: options?.pluginDiscoveryUi,
     automationTurn: options?.automationTurn,
     automationId: options?.automationId,

@@ -16,6 +16,7 @@ export type BashBackgroundLifecycleResult =
     }
   | {
       kind: "backgrounded";
+      byUserGuide?: true;
       task: BackgroundExecutionStartResult;
     };
 

@@ -9,6 +9,13 @@
   "fileFixtures": [],
   "requests": [
     {
+      "id": "thinking-guide-follow-up",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "独立响应回复完成后的追问建议请求，避免误命中引导续答夹具。"
+    },
+    {
       "id": "upstream-thinking-guide-title",
       "kind": "common",
       "source": "synthetic",
@@ -19,7 +26,7 @@
       "id": "upstream-thinking-guide-new",
       "kind": "main",
       "source": "synthetic",
-      "timingPolicy": "fast-text",
+      "timingPolicy": "controlled-stream",
       "syntheticReason": "GI01: 用受控思考流证明 guide 在旧回复结束前进入真实下一次请求，同一轮继续且无重复输入。"
     },
     {

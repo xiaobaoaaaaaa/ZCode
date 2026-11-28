@@ -237,7 +237,10 @@ async function executeBashHandler(
         ? backgroundLifecyclePort.runBashWithBackgroundLifecycle(
             request,
             { mode: "auto_on_timeout" },
-            runOptions,
+            {
+              ...runOptions,
+              subscribeToUserGuide: context.subscribeToUserGuide,
+            },
           )
         : {
             kind: "foreground" as const,
@@ -259,9 +262,11 @@ async function executeBashHandler(
     // explicit 模式下适配器在 started 事件里就提交后台，之后的事件（含这次 started）都不再转发；
     // 启动日志在这里用 task.pid 补写。auto_on_timeout 已在前台阶段收到 started，不会重复写。
     logBashProcessStarted(context, processLog, runResult.task.pid);
-    // auto_on_timeout 只在超时计时器到点时转后台，所以这里记录的就是触发转后台的超时。
+    // 引导和 deadline 共用进程交接点，只有 deadline 赢得交接才报告超时。
     const timedOutAfterMs =
-      !parsed.run_in_background && eligibleForAutoBackground ? request.timeoutMs : undefined;
+      !runResult.byUserGuide && !parsed.run_in_background && eligibleForAutoBackground
+        ? request.timeoutMs
+        : undefined;
     return toBackgroundedBashOutput(runResult.task, parsed, context, {
       timedOutAfterMs,
       sessionCwd: request.cwd,

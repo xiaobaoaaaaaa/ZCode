@@ -63,6 +63,20 @@ describe("PERF01–03 turn performance", () => {
     const deltas = [
       ...apply(SessionEventType.ModelStreaming, {
         kind: "reasoning_delta",
+        delta: "keep",
+        done: false,
+        assistantMessageId: "previous",
+      }),
+      ...apply(SessionEventType.ModelStreaming, { kind: "reasoning_end", delta: "", done: false }),
+      ...apply(SessionEventType.ModelStreaming, {
+        kind: "reasoning_delta",
+        delta: "finished segment",
+        done: false,
+        assistantMessageId: "discarded",
+      }),
+      ...apply(SessionEventType.ModelStreaming, { kind: "reasoning_end", delta: "", done: false }),
+      ...apply(SessionEventType.ModelStreaming, {
+        kind: "reasoning_delta",
         delta: "unfinished",
         done: false,
         assistantMessageId: "discarded",
@@ -76,6 +90,7 @@ describe("PERF01–03 turn performance", () => {
         intent,
       }),
       ...apply(SessionEventType.StreamRecoveryTailDiscarded, {
+        reason: "guide",
         attemptId: "attempt",
         anchorId: "anchor",
         assistantMessageId: "discarded",
@@ -112,9 +127,9 @@ describe("PERF01–03 turn performance", () => {
     ];
     const snapshot = projection.getSnapshot();
     expect(snapshot.rows.window.filter((row) => row.kind === "turnHeader")).toHaveLength(1);
-    expect(snapshot.rows.window.find((row) => row.kind === "reasoning")).toMatchObject({
-      state: "interrupted",
-    });
+    expect(
+      snapshot.rows.window.filter((row) => row.kind === "reasoning").map((row) => row.text),
+    ).toEqual(["keep", "", ""]);
     expect(snapshot.rows.window.filter((row) => row.kind === "userInput" && row.guided)).toEqual([
       expect.objectContaining({
         sourceCommandId: "guide-command",

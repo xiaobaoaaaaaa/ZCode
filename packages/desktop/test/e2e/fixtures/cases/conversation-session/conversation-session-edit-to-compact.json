@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-edit-to-compact",
+  "spec": "./test/e2e/conversation-session/editing/conversation-session-edit-to-compact.test.ts",
+  "providerFixtures": [
+    "./test/e2e/fixtures/upstream/common.json",
+    "./test/e2e/fixtures/upstream/conversation-session/conversation-session-edit-to-compact.json"
+  ],
+  "fileFixtures": [],
+  "requests": [
+    {
+      "id": "emc-title",
+      "description": "生成测试会话标题",
+      "kind": "common",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "生成测试会话标题"
+    },
+    {
+      "id": "emc-other",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-first",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-second",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-replace",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-continue-b",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-continue-a",
+      "description": "建立会话历史或验证发送成功",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "建立会话历史或验证发送成功"
+    },
+    {
+      "id": "emc-summary",
+      "description": "在摘要返回前观察压缩进度",
+      "kind": "main",
+      "timingPolicy": "controlled-stream",
+      "source": "synthetic",
+      "syntheticReason": "在摘要返回前观察压缩进度"
+    }
+  ]
+}

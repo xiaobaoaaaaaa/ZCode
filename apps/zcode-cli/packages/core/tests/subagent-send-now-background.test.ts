@@ -493,6 +493,62 @@ describe("send-now preemption of foreground subagents", () => {
   });
 
   describe("agent runtime", () => {
+    it("an inline user guide releases both children in the same turn and delivers their results", async () => {
+      const harness = createRuntimeHarness({ agentCount: 2 });
+      const parent = harness.runtime.executeTurn("Launch two slow foreground agents.");
+      await waitForCondition(() => harness.childStarts.length === 2);
+      const turnId = harness.runtime.getActiveTurnInfo()!.turnId;
+      await harness.runtime.steerTurn({
+        input: "Explain during execution",
+        expectedTurnId: turnId,
+        delivery: "guide",
+        inputPresentation: "user_steer",
+      });
+      await parent;
+      const guidedRequest = JSON.stringify(harness.parentRequests[1]);
+      expect(guidedRequest).toContain("Explain during execution");
+      expect(countOccurrences(guidedRequest, ASYNC_LAUNCHED_TEXT)).toBe(2);
+      const starts = harness.liveEvents.filter(
+        (event) =>
+          event.sessionId === harness.sessionId && event.type === SessionEventType.TurnStarted,
+      );
+      expect(starts.map((event) => event.turnId)).toEqual([turnId]);
+      expect(harness.childStarts.every((child) => !child.signal?.aborted)).toBe(true);
+
+      harness.childGate.resolve();
+      await waitForCondition(() => {
+        const requests = JSON.stringify(harness.parentRequests);
+        return [0, 1].every((index) =>
+          requests.includes(`<tool-use-id>call_send_now_agent_${index}</tool-use-id>`),
+        );
+      }, 3000);
+      expect(harness.childCallCount()).toBe(2);
+    });
+
+    it.each(["queue", "internal steer"] as const)(
+      "%s leaves the original agent in the foreground",
+      async (source) => {
+        const harness = createRuntimeHarness({
+          agentCount: 1,
+          childResult: "original foreground result",
+        });
+        const parent = harness.runtime.executeTurn("Launch one slow foreground agent.");
+        await waitForCondition(() => harness.childStarts.length === 1);
+        await harness.runtime.steerTurn({
+          input: "another message",
+          expectedTurnId: harness.runtime.getActiveTurnInfo()!.turnId,
+          ...(source === "queue"
+            ? { delivery: "queue" as const, inputPresentation: "user_steer" as const }
+            : { delivery: "guide" as const }),
+        });
+        harness.childGate.resolve();
+        await parent;
+        const request = JSON.stringify(harness.parentRequests[1]);
+        expect(request).toContain("original foreground result");
+        expect(request).not.toContain(ASYNC_LAUNCHED_TEXT);
+      },
+    );
+
     it("send-now keeps both foreground agents running and records async launch results", async () => {
       const harness = createRuntimeHarness({ agentCount: 2 });
       const pendingTurn = harness.runtime.executeTurn("Launch two slow foreground agents.");

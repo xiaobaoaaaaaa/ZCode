@@ -206,7 +206,8 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
       timeoutTimer = undefined;
     };
 
-    const commitBackground = () => {
+    let unsubscribeGuide: (() => void) | undefined;
+    const commitBackground = (byUserGuide = false) => {
       if (state !== "foreground" || controller.signal.aborted) return false;
 
       // 旧 explicit background 复用了通用 start()，foreground timeout 与
@@ -222,6 +223,7 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
       }
       resolveOutcome({
         kind: "backgrounded",
+        ...(byUserGuide ? { byUserGuide: true } : {}),
         task: {
           taskId,
           status: "running",
@@ -266,6 +268,7 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
             commitBackground();
           } else {
             armForegroundDeadline();
+            unsubscribeGuide = options.subscribeToUserGuide?.(() => commitBackground(true));
           }
         }
         if (state === "backgrounded") return;
@@ -314,7 +317,11 @@ export class NodeExecutionAdapterLifecycle extends NodeExecutionAdapterRun {
       }
     })();
 
-    return await outcome;
+    try {
+      return await outcome;
+    } finally {
+      unsubscribeGuide?.();
+    }
   }
 
   async readBackgroundBashOutput(

@@ -83,6 +83,7 @@ export interface StreamRecoveryAnchorSelectedPayload {
 }
 
 export interface StreamRecoveryTailDiscardedPayload {
+  reason?: "guide";
   attemptId: string;
   anchorId: string;
   assistantMessageId?: MessageId;

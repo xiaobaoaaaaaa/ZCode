@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "caseName": "conversation-session-guide-background",
+  "spec": "./test/e2e/conversation-session/execution/conversation-session-guide-background.test.ts",
+  "fixtures": [
+    {
+      "id": "gi07-title",
+      "metadata": {
+        "kind": "common",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["Generate a concise title", "E2E_GI07_"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "{\"title\":\"GI07\"}"
+        }
+      }
+    },
+    {
+      "id": "gi07-follow-up",
+      "metadata": {
+        "kind": "common",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["追问生成器", "E2E_GI07_"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "{\"candidates\":[]}"
+      }
+    },
+    {
+      "id": "Bash-launch",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-tool-use",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_GI07_Bash_START"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "追问生成器",
+          "E2E_GI07_Bash_GUIDE",
+          "E2E_GI07_CHILD_HELD"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "name": "Bash",
+          "id": "toolu_gi07_Bash",
+          "input": {
+            "command": "node guide-process.cjs",
+            "timeout": 120000,
+            "description": "GI07 Bash"
+          }
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "Bash-done",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "task-notification",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["E2E_GI07_Bash_START"],
+        "lastUserMessageIncludes": [
+          "<task-notification>",
+          "<tool-use-id>toolu_gi07_Bash</tool-use-id>",
+          "<status>completed</status>"
+        ],
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_GI07_Bash_FINAL"
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "Bash-guided",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["E2E_GI07_Bash_GUIDE", "Command running in background with ID:"],
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_GI07_Bash_GUIDED_REPLY"
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "Agent-launch",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-tool-use",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_GI07_Agent_START"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "追问生成器",
+          "E2E_GI07_Agent_GUIDE",
+          "E2E_GI07_CHILD_HELD"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "toolUse": {
+          "name": "Agent",
+          "id": "toolu_gi07_Agent",
+          "input": {
+            "description": "GI07 Agent",
+            "prompt": "E2E_GI07_CHILD_HELD",
+            "subagent_type": "general-purpose"
+          }
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "Agent-done",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "task-notification",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["E2E_GI07_Agent_START"],
+        "lastUserMessageIncludes": [
+          "<task-notification>",
+          "<tool-use-id>toolu_gi07_Agent</tool-use-id>",
+          "<status>completed</status>",
+          "E2E_GI07_CHILD_RESULT"
+        ],
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_GI07_Agent_FINAL"
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "Agent-guided",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["E2E_GI07_Agent_GUIDE", "Async agent launched successfully"],
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "text": "E2E_GI07_Agent_GUIDED_REPLY"
+        }
+      },
+      "maxMatches": 1
+    },
+    {
+      "id": "gi07-child",
+      "metadata": {
+        "kind": "subagent",
+        "timingPolicy": "controlled-stream",
+        "source": "synthetic",
+        "syntheticReason": "用受控进程与子代理验证同轮引导交接和父模型终态通知。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "lastUserMessageIncludes": ["E2E_GI07_CHILD_HELD"],
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
+      },
+      "response": {
+        "statusCode": 200,
+        "statusMessage": "OK",
+        "headers": {
+          "cache-control": "no-cache",
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "releaseAfterChunks": 1,
+        "chunks": [
+          {
+            "text": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"upstream-e2e-gi07-child\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":118,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":0,\"service_tier\":\"standard\"}}}\n\n",
+            "delayMs": 0
+          },
+          {
+            "text": "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+            "delayMs": 0
+          },
+          {
+            "text": "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"E2E_GI07_CHILD_RESULT\"}}\n\n",
+            "delayMs": 0
+          },
+          {
+            "text": "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+            "delayMs": 0
+          },
+          {
+            "text": "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"input_tokens\":118,\"output_tokens\":12,\"service_tier\":\"standard\"}}\n\n",
+            "delayMs": 0
+          },
+          {
+            "text": "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+            "delayMs": 0
+          }
+        ]
+      },
+      "maxMatches": 1
+    }
+  ]
+}

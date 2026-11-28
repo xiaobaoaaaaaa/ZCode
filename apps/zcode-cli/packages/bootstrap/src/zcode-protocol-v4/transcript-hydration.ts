@@ -1280,10 +1280,20 @@ function modelChangeKeyOfPart(
   return `${String(part.anchorMessageId ?? part.messageID)}\u0000${from}\u0000${to}`;
 }
 
+function visibleAssistantParts(message: MessageWithParts): MessagePart[] {
+  const error = message.info.role === "assistant" ? message.info.error : undefined;
+  // 旧会话的 guide 原因已存入 transcript；用同一规则合成行和计算可见内容，避免重开后恢复废弃思考。
+  return error &&
+    isPersistedStreamRecoveryDiscard(error) &&
+    assistantErrorData(error)?.reason === "guide"
+    ? message.parts.filter((part) => part.type !== "reasoning")
+    : message.parts;
+}
+
 // preface 轮开轮门槛：只含 model_change/session_fork 宿主等不可渲染内容的 assistant
 // 消息不开轮，避免合成出只有「已工作」壳的空轮。
 function assistantMessageHasSynthesizableContent(message: MessageWithParts): boolean {
-  return message.parts.some((part) => {
+  return visibleAssistantParts(message).some((part) => {
     switch (part.type) {
       case "text":
         return part.ignored !== true && part.text.length > 0;
@@ -1344,7 +1354,7 @@ function synthesizeAssistantParts(
           "cancelled"
         : "success";
   let toolCallCount = 0;
-  for (const part of message.parts) {
+  for (const part of visibleAssistantParts(message)) {
     switch (part.type) {
       case "text":
         synthesizeTextPart(
@@ -2242,7 +2252,7 @@ function transcriptFootprint(
     if (message.info.role !== "assistant" || isProviderContextOnlyAssistant(message)) {
       continue;
     }
-    for (const part of message.parts) {
+    for (const part of visibleAssistantParts(message)) {
       if (part.type === "text" && part.ignored !== true && part.text.length > 0) {
         footprint.assistantTexts.push(part.text);
         continue;

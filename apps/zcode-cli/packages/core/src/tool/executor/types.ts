@@ -31,6 +31,7 @@ import type {
   SkillPort,
   SubagentPort,
   SubagentRunOptions,
+  SubscribeToUserGuide,
   ToolArtifactStorePort,
   TraceContext,
   TurnId,
@@ -217,6 +218,7 @@ export type ResolveUnregisteredTool = (
 ) => Promise<ToolEntry | undefined>;
 
 export interface ToolExecuteOptions {
+  subscribeToUserGuide?: SubscribeToUserGuide;
   toolSearch?: ToolSearchExecutionContext;
   pluginDiscoveryUi?: boolean;
   /** 产生这批调用的 assistant 回复；未注册 MCP 工具的等待预算按它共享。 */

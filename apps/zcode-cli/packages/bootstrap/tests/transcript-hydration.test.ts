@@ -869,6 +869,33 @@ describe("transcript→event 合成", () => {
     } satisfies MessageWithParts;
   }
 
+  it("omits persisted guide-discarded reasoning when reopening the conversation", () => {
+    const message = streamRecoveryDiscardedMessage("discarded", "original", 1001);
+    const { projection } = reduce([
+      userMessage("original", "question", 1000),
+      {
+        ...message,
+        info: { ...message.info, error: { ...message.info.error, data: { reason: "guide" } } },
+        parts: [
+          {
+            id: "part" as never,
+            sessionID: message.info.sessionID,
+            messageID: message.info.id,
+            type: "reasoning",
+            text: "discarded thought",
+            time: { start: 1001 },
+          },
+        ],
+      },
+      assistantMessage("answer", "original", "new answer", 1003),
+    ]);
+    const rows = projection.getSnapshot().rows.window;
+    expect(rows.some((row) => row.kind === "reasoning")).toBe(false);
+    expect(rows).toContainEqual(
+      expect.objectContaining({ kind: "assistantText", text: "new answer" }),
+    );
+  });
+
   it("cold stream recovery discard followed by a recovered answer restores success, not TurnError", () => {
     const { events, projection } = reduce([
       userMessage("u-recover", "keep going", 1000),

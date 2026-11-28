@@ -9,9 +9,8 @@ CLI 可取消这个请求，等待请求退出后按原 admission FIFO 消费引
 TurnError/TurnCompleted(cancelled)，不消耗网络恢复次数。普通 `queue` 保持等待语义。
 
 任意正文开始、工具参数/调用/结果或终态事件一旦进入 Runtime，本次请求永久关闭提前中断资格；
-之后重新出现 reasoning 也不能重新开放。工具执行、权限/问答、compact、verifier 和非流式
-请求沿用现有边界。已有完整历史和工具结果保留；未完成 reasoning 不进入后续 provider history，
-避免重放缺少签名或尚未闭合的推理块。已显示的 reasoning 以 interrupted 收口。
+之后重新出现 reasoning 也不能重新开放。已开始执行的 Bash 和 Agent 按 GI07 处理。权限/问答、compact、verifier 和非流式模型请求沿用现有边界。已有完整历史和工具结果保留；未完成 reasoning 不进入后续 provider history，
+避免重放缺少签名或尚未闭合的推理块。请求进行中实时展示 reasoning。确认 guide 抢占后，桌面与手机同步撤下该 assistant 请求的所有思考段（含已结束的段），不显示空卡片。恢复会话时按持久化的 guide 废弃原因应用同一规则。普通 Stop、网络恢复及其他请求的思考沿用原展示。
 
 原始请求已经花费的计算不可恢复；优化的是新指令生效时间，不保证总耗时或 token 用量下降。
 不使用定时器判断安全、不并行重发、不按 provider 名称设白名单。
@@ -32,7 +31,8 @@ sequenceDiagram
   alt 尚无正文和工具
     Runtime->>Request: 仅 request AbortSignal
     Request-->>Runtime: 流退出，清理完成
-    Runtime->>Store: 废弃 assistant attempt + tailDiscarded
+    Runtime->>Store: 废弃 assistant attempt + tailDiscarded(reason=guide, assistantMessageId)
+    Store-->>UI: 撤下该请求所有思考段（delta / snapshot）
     Runtime->>Store: FIFO persist/promote + TurnSteerDrained
     Runtime->>Request: 同 turn 新请求，携带引导
   else 已进入正文或工具
@@ -86,7 +86,7 @@ sourceCommandId、queueItemId、clientId 和 admissionSeq 不变。guide 提交�
 | GI03 | 已有正文、工具参数、完整工具调用或服务端工具事件后再 reasoning；发送 guide | 不抢占；工具结果完整提交后才消费；无重复副作用                                              | CLI + 既有工具边界回归      |
 | GI04 | queue 模式、非流式、compact/verifier 或审批等待                            | 不启用新抢占路径                                                                            | CLI 与既有 eligibility 回归 |
 | GI05 | 取消期间连续 guide、迟到 text/tool/finish、Stop、撤回或 reservation 竞争   | 单请求退出后才重发；FIFO 每条仅一次；晚事件不执行工具；Stop 优先、预留输入不被偷消费        | CLI                         |
-| GI06 | live 后 snapshot/replay/cold history                                       | pending guide 变同 ID 正式行；未完成 reasoning 不进入模型历史；无网络错误横幅；两种交付一致 | CLI projection/hydration    |
+| GI06 | live 后 snapshot/replay/cold history                                       | pending guide 变同 ID 正式行；废弃 reasoning 不显示且不进入模型历史；无网络错误横幅；两种交付一致 | CLI projection/hydration    |
 
 正文自动截断、取消正在执行的只读/写入工具、抢占审批和特殊轮次均 pruned：它们已有输出、
 配对义务或独立 owner，不能凭“没有文字变化”判断安全。跨 provider 名称组合由统一事件合同
@@ -116,3 +116,27 @@ E2E 保持 manual-review/pending，不自动晋升正式用例。
   现有窗口录制模式保持采集。旧模型/思考菜单 helper 错等被 modal overlay 遮挡的 trigger，
   已按菜单展开状态操作实际菜单项。工具边界夹具首包发出完整 tool_call，延后模型流终态，
   以可见工具行确定输入窗口，避免只等待工具行时 guide 实际在整批结束后才发送。
+
+## GI07 用户引导到达正在执行的工具
+
+普通对话中，用户提交 guide 后，支持后台执行的前台 Bash 或 Agent 可以让出前台。原进程或子代理继续运行。若 guide 在工具启动期间到达，工具就绪时复查这条 guide 是否仍待消费。普通排队消息、工具和信箱产生的 steer、手动 Stop 各按既有规则处理。工具审批仍在启动前完成。
+
+如果调度器排了多个串行组，只有最后一组允许此次交接，确保后续工具所依赖的前置操作已经完成。并行组内各工具各产生一次回执，父模型随后在同一轮处理 guide。
+
+```mermaid
+sequenceDiagram
+  participant UI as Desktop / Mobile
+  participant R as CLI active turn
+  participant T as Bash / Agent
+  participant B as 后台任务注册表
+  participant M as 父模型
+  UI->>R: 用户 guide
+  R->>T: 可移交的执行让出前台
+  T->>B: 登记同一个执行 ID
+  T-->>R: 工具回执（运行中、任务 ID）
+  R->>M: 同批结果提交后携带 guide 继续
+  B-->>R: 终态通知
+  R->>M: 当前轮安全边界或空闲唤醒时送达结果
+```
+
+模型从启动回执取得任务 ID 和运行状态。上下文压缩后，CLI 从当前分支的任务注册表补回仍在运行的 Bash 和 Agent。工具结束后，后台通知队列把终态送入父模型上下文。父轮已结束时，通知会唤醒会话。CLI 进程重启时沿用已有的任务丢失或停止处理。桌面增量与手机快照、重放共用 CLI 的任务状态。

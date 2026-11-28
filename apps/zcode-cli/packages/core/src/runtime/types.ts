@@ -945,6 +945,9 @@ export interface ActiveTurnSteeringState {
   kind: ActiveTurnKind;
   /** 当前流式请求持有的窄抢占入口；不取消 product turn，不另存输入。 */
   requestGuideInterrupt?: () => void;
+  /** 尚未消费的引导以 pendingInputs 为准；弱引用仅标记已完成 admission 的输入。 */
+  admittedToolGuides?: WeakSet<PendingTurnInput>;
+  foregroundToolHandoffs?: Set<() => void>;
   // active turn 被 Stop 时，goal reminder 不能插进尚未闭合的 tool results。
   // deferral 只在 regular model/tool loop 内打开，退出 loop 时先关闭再物化 pending。
   goalStateChangeReminderDeferralOpen: boolean;

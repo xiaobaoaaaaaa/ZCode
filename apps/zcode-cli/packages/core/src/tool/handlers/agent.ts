@@ -307,6 +307,7 @@ function createAgentHandler(alwaysBackground: boolean): ToolHandler {
         ...(context.model ? { model: context.model } : {}),
         ...(context.subagentModelOverride ? { modelOverride: context.subagentModelOverride } : {}),
         ...(context.recordSubagent ? { onChildSessionReady: context.recordSubagent } : {}),
+        subscribeToUserGuide: context.subscribeToUserGuide,
         // 立即发送时由 runner 判断转后台还是取消；executor 读同一个判断。
         ...(context.inputPreemption ? { inputPreemption: context.inputPreemption } : {}),
       },

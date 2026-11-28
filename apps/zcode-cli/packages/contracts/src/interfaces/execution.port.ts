@@ -257,7 +257,11 @@ export type ExecutionEvent =
       timestamp: Date;
     };
 
+/** 工具就绪后订阅本轮的用户引导。注册时可能同步移交；返回值在前台等待结束时解除订阅。 */
+export type SubscribeToUserGuide = (handoff: () => void) => () => void;
+
 export interface ExecutionRunOptions {
+  subscribeToUserGuide?: SubscribeToUserGuide;
   signal?: AbortSignal;
   onEvent?: (event: ExecutionEvent) => void | Promise<void>;
   context?: ExecutionContext;

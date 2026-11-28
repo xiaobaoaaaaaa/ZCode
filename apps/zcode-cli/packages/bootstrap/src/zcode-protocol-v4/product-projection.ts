@@ -34,6 +34,7 @@ import type {
   SessionInputPromotedPayload,
   StreamRecoveryRetryStartedPayload,
   StreamRecoveryStartedPayload,
+  StreamRecoveryTailDiscardedPayload,
   StreamingToolLedgerPayload,
   TargetChangedPayload,
   TargetCompletionVerificationPayload,
@@ -3163,6 +3164,19 @@ export class ProductProjection {
 
   private onStreamRecoveryTailDiscarded(event: SessionEvent): ConversationDelta[] {
     if (!this.acceptsActiveModelEvent(event)) return [];
+    const payload = event.payload as StreamRecoveryTailDiscardedPayload;
+    if (payload.reason === "guide" && payload.assistantMessageId) {
+      // guide 废弃整个请求，reasoning_end 只结束单个片段。按请求身份清空所有段，
+      // 复用 UI 的空思考行过滤；按行更新可保留同时到达的引导行和其他请求。
+      const updates: ConversationDelta[] = [];
+      for (const row of this.snapshot.rows.window) {
+        if (row.kind !== "reasoning" || row.assistantResponseId !== payload.assistantMessageId)
+          continue;
+        if (this.streamingReasoningRowId === row.rowId) this.streamingReasoningRowId = null;
+        updates.push({ op: "row.upserted", row: { ...row, text: "", state: "interrupted" } });
+      }
+      return updates;
+    }
     // Bug 原因：Core 已用 tail_discarded 切断失败 assistant attempt，但旧 V4 投影忽略该事件，
     // 下一次 reasoning/text 到达时会把旧行误收口为 complete。这里必须先标 interrupted，
     // 让恢复流用新 assistant identity 打开新行，避免 UI 看起来像一次连续完整输出。

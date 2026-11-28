@@ -93,16 +93,27 @@ function isRuntimeRecycleError(error: unknown): boolean {
   );
 }
 
+// 编辑为 /compact 时 Core 只发布手动压缩标记；继续等待 userInput 会冻结旧列表，
+// 复用同一输入框的其他会话也会一直等待提交。自动压缩属于原输入的前置工作。
+function projectedInputCommandId(row: ConversationRow): string | undefined {
+  if (
+    (row.kind === "userInput" && row.origin === "realUser") ||
+    (row.kind === "timelineMarker" &&
+      row.marker.type === "compact" &&
+      row.marker.origin === "manual")
+  ) {
+    return row.sourceCommandId;
+  }
+  return undefined;
+}
+
 function hasAcceptedInputProjection(
   snapshot: ConversationSnapshot | null,
   commandId: string,
 ): boolean {
   if (!snapshot) return false;
   if (snapshot.queue.items.some((item) => item.sourceCommandId === commandId)) return true;
-  return snapshot.rows.window.some(
-    (row) =>
-      row.kind === "userInput" && row.origin === "realUser" && row.sourceCommandId === commandId,
-  );
+  return snapshot.rows.window.some((row) => projectedInputCommandId(row) === commandId);
 }
 
 export type ConversationStoreStatus =
@@ -1664,8 +1675,9 @@ export class ConversationProjectionStore {
       }
       if (row.kind === "userInput" && row.sourceCommandId) {
         acknowledged.add(row.sourceCommandId);
-        if (row.origin === "realUser") inputProjectionIds.add(row.sourceCommandId);
       }
+      const inputId = projectedInputCommandId(row);
+      if (inputId) inputProjectionIds.add(inputId);
     }
     const remaining = this.state.optimisticCommands.filter((command) =>
       requiresAcceptedInputProjection(command.type)

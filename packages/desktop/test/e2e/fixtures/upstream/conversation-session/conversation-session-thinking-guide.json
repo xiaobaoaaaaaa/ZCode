@@ -4,6 +4,24 @@
   "spec": "./test/e2e/conversation-session/execution/conversation-session-thinking-guide.test.ts",
   "fixtures": [
     {
+      "id": "thinking-guide-follow-up",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "独立响应回复完成后的追问建议请求，避免误命中引导续答夹具。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["追问生成器", "E2E_THINKING_GUIDE_NEW"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "{\"candidates\":[]}"
+      }
+    },
+    {
       "id": "upstream-thinking-guide-title",
       "description": "GI01 title",
       "metadata": {
@@ -30,20 +48,31 @@
       "metadata": {
         "kind": "main",
         "source": "synthetic",
-        "timingPolicy": "fast-text",
+        "timingPolicy": "controlled-stream",
         "syntheticReason": "GI01: 用受控思考流证明 guide 在旧回复结束前进入真实下一次请求，同一轮继续且无重复输入。"
       },
       "match": {
         "method": "POST",
         "pathIncludes": "/messages",
         "bodyIncludes": ["E2E_THINKING_GUIDE_NEW"],
-        "bodyExcludes": ["Generate a concise title"]
+        "bodyExcludes": ["Generate a concise title", "追问生成器"]
       },
       "response": {
         "statusCode": 200,
-        "text": {
-          "text": "thinking-guide-applied"
-        }
+        "headers": {
+          "content-type": "text/event-stream; charset=utf-8"
+        },
+        "releaseAfterChunks": 1,
+        "chunks": [
+          {
+            "offsetMs": 0,
+            "text": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"thinking-guide-new\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"deepseek-v4-flash\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":100,\"output_tokens\":0}}}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"thinking-guide-\"}}\n\n"
+          },
+          {
+            "offsetMs": 1,
+            "text": "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"applied\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":100,\"output_tokens\":30}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+          }
+        ]
       }
     },
     {

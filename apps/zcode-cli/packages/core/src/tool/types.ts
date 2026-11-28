@@ -3,6 +3,7 @@ import type {
   ModelCallWrapper,
   WaitForMcpServersOutput,
   InputPreemptionControl,
+  SubscribeToUserGuide,
   InputPreemptionHandling,
 } from "@zcode/contracts";
 import type { SessionControlBinding } from "./session-control/contract.js";
@@ -201,6 +202,7 @@ export interface ToolExecutionContext {
    * （能转后台时会把前台 Agent 转入后台），只由 executor 在立即发送到达时调用。
    */
   inputPreemption?: InputPreemptionControl;
+  subscribeToUserGuide?: SubscribeToUserGuide;
   backgroundTaskControlPort?: BackgroundTaskControlPort;
   emitEvent?: (event: SessionEvent) => Promise<void>;
   executionPort?: ExecutionPort;

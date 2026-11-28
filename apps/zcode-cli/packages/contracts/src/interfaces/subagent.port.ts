@@ -3,6 +3,7 @@
 // ============================================================
 
 import type { AgentBackgroundedOutput, AgentOutput } from "../tools/agent.js";
+import type { SubscribeToUserGuide } from "./execution.port.js";
 import type { InputPreemptionControl } from "../tools/contract.js";
 import type { Model, ModelSelection } from "../model/index.js";
 import type { ModelRequestDependencies } from "../model/invocation-context.js";
@@ -54,6 +55,7 @@ export interface SubagentRunOptions {
    * 缺省时父级 abort 一律取消 child。
    */
   inputPreemption?: InputPreemptionControl;
+  subscribeToUserGuide?: SubscribeToUserGuide;
 }
 
 export interface SubagentLaunchRequest extends SubagentRunRequest {

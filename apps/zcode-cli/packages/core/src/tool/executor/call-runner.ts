@@ -553,6 +553,7 @@ async function executeToolCallImpl(
         parentSpanId: traceContext.parentSpanId,
         abortSignal: executionAbortController.signal,
         inputPreemption,
+        subscribeToUserGuide: options?.subscribeToUserGuide,
         backgroundTaskControlPort: deps.backgroundTaskControlPort,
         emitEvent,
         executionPort: deps.executionPort,

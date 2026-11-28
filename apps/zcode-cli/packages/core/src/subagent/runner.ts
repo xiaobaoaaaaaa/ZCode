@@ -283,9 +283,15 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
       // 只有前台等待中（race 期间）才认领：转后台后本 run 在几个微任务内返回启动结果，executor 仍能及时取消。
       // 启动阶段、收尾阶段（child 已完成、失败或闲置超时）、本次执行禁止后台或任务已结束时照旧取消。
       let claimable = false;
-      const decideInputPreemption = (): InputPreemptionHandling => {
-        if (!claimable) return "cancel";
-        if (registry.get(lifecycle.agentId)?.isBackgrounded === true) return "wait";
+      const requestHandoff = (trigger: string): InputPreemptionHandling => {
+        const task = registry.get(lifecycle.agentId);
+        if (
+          !claimable ||
+          task?.executionId !== lifecycle.executionId ||
+          isTerminalRuntimeTask(task)
+        )
+          return "cancel";
+        if (task.isBackgrounded) return "wait";
         if (!registry.requestBackground(lifecycle.agentId)) return "cancel";
         options.logger?.info("Foreground subagent moved to background", {
           ...traceContextToLogContext(lifecycle.runTraceContext),
@@ -293,10 +299,11 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
           event: "subagent.foreground.backgrounded",
           module: "core.subagent",
           parentToolCallId: request.parentToolCallId,
-          trigger: INPUT_PREEMPTION_ABORT_REASON_KIND,
+          trigger,
         });
         return "wait";
       };
+      const decideInputPreemption = () => requestHandoff(INPUT_PREEMPTION_ABORT_REASON_KIND);
       runOptions?.inputPreemption?.register(decideInputPreemption);
       const taskAbort = createSubagentTaskAbortController(
         abortControllers,
@@ -463,6 +470,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
         taskAbort.signal,
       );
 
+      let unsubscribeGuide: (() => void) | undefined;
       let autoBackgroundTimer: AutoBackgroundTimer | undefined;
       try {
         autoBackgroundTimer =
@@ -482,6 +490,12 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
               }))
           : undefined;
         claimable = !hasForegroundModelOverride;
+        if (claimable) {
+          // 普通引导只交接已就绪的 child，不触发父级 abort；终态仍由原 registry owner 投递。
+          unsubscribeGuide = runOptions?.subscribeToUserGuide?.(() => {
+            if (!taskAbort.signal.aborted) requestHandoff("user_steer");
+          });
+        }
         const foregroundWait = Promise.race([
           guardedCompletionPromise.then((completed) => ({
             completed,
@@ -683,6 +697,7 @@ export function createExploreSubagentPort(options: ExploreSubagentPortOptions): 
           handback,
         );
       } finally {
+        unsubscribeGuide?.();
         activityWatchdog.stop();
         autoBackgroundTimer?.cancel();
       }

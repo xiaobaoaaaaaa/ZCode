@@ -98,6 +98,7 @@ export async function continueAfterGuideInterrupt(
   const event = runtime.createEvent(
     SessionEventType.StreamRecoveryTailDiscarded,
     {
+      reason: "guide",
       attemptId: createStreamingToolAttemptId(options.assistantMessageId),
       anchorId: createPreviousMessageRecoveryAnchorId(options.assistantMessageId),
       assistantMessageId: options.assistantMessageId,

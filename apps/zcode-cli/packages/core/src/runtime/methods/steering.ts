@@ -205,6 +205,10 @@ export async function steerTurn(
   // 引导先成为权威接受事实，才通知当前请求。scope 在事件入口关闭门禁，不能按 UI 空白猜测。
   if (this.activeTurn === activeTurn && isInlineGuide(pendingInput)) {
     activeTurn.requestGuideInterrupt?.();
+    if (isUserSteer(pendingInput)) {
+      (activeTurn.admittedToolGuides ??= new WeakSet()).add(pendingInput);
+      for (const handoff of activeTurn.foregroundToolHandoffs ?? []) handoff();
+    }
   }
   this.logger?.debug("Turn steer queued", {
     ...traceContextToLogContext(activeTurn.traceContext),
@@ -516,6 +520,34 @@ function firstInlineGuideIndex(activeTurn: ActiveTurnSteeringState): number {
 
 function withQueryId(traceContext: TraceContext, queryId: QueryId | undefined): TraceContext {
   return queryId ? { ...traceContext, queryId } : traceContext;
+}
+
+export function subscribeToPendingUserGuide(
+  runtime: AgentRuntimeInternal,
+  owner: ActiveTurnSteeringState,
+  handoff: () => void,
+): () => void {
+  // 工具就绪可能晚于引导到达。重查原轮次、FIFO 和 reservation，撤回或 Stop 后不再移交。
+  const onGuide = () => {
+    if (
+      owner.steerable &&
+      !runtime.activeForegroundExecution?.controller.signal.aborted &&
+      runtime.hasInlineGuidePendingInput(owner) &&
+      owner.pendingInputs.some(
+        (input) =>
+          owner.admittedToolGuides?.has(input) &&
+          isInlineGuide(input) &&
+          !runtime.pendingInputReservations.has(input.id),
+      )
+    )
+      handoff();
+  };
+  const listeners = (owner.foregroundToolHandoffs ??= new Set());
+  listeners.add(onGuide);
+  onGuide();
+  return () => {
+    listeners.delete(onGuide);
+  };
 }
 
 export function hasInlineGuidePendingInput(

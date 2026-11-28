@@ -138,6 +138,15 @@ describe("thinking guide interruption", () => {
         expect(requestText(s.requests[1]!.messages)).not.toContain("UNCOMMITTED_REASONING");
         expect(requestText(s.requests[1]!.messages)).not.toContain("OLD_RESPONSE");
         const events = await s.events.getEvents(s.runtime.sessionId);
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: SessionEventType.StreamRecoveryTailDiscarded,
+            payload: expect.objectContaining({
+              reason: "guide",
+              assistantMessageId: expect.any(String),
+            }),
+          }),
+        );
         expect(events.filter((event) => event.type === SessionEventType.TurnStarted)).toHaveLength(
           1,
         );
