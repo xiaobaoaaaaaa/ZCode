@@ -214,7 +214,7 @@ export function toInputPredictionSuffix(rawText: string, draft: string): string 
  * - 收敛为续写文本，空白丢弃；
  * - 与最近 2 条真实用户输入相同（按完整文本，大小写/空白不敏感）丢弃；
  * - 候选间同文本只留置信度高者；
- * - 按置信度降序取前 3；top ≥ 门槛 → show，否则 suppress_below_threshold。
+ * - 按置信度降序取前 3；回答后的追问有候选即展示，普通预测需达到门槛。
  */
 export function decideInputPrediction(input: {
   rawCandidates: readonly InputPredictionCandidate[];
@@ -246,9 +246,11 @@ export function decideInputPrediction(input: {
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, INPUT_PREDICTION_MAX_CANDIDATES);
   const topConfidence = candidates[0]?.confidence ?? 0;
+  // 回答后的追问只用分数排序；套用续写门槛会隐藏模型已经生成的有效问题。
+  const show =
+    candidates.length > 0 && (input.purpose === "followUpQuestion" || topConfidence >= threshold);
   return {
-    decision:
-      candidates.length > 0 && topConfidence >= threshold ? "show" : "suppress_below_threshold",
+    decision: show ? "show" : "suppress_below_threshold",
     candidates,
     topConfidence,
   };
