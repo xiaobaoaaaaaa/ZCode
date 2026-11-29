@@ -1057,6 +1057,14 @@ body {
     backface-visibility: hidden;
   }
 
+  /* 工作中和思考标题会长时间可见；按离散步进扫光，避免高刷屏每帧重绘文字。 */
+  :is([data-zcode-chat-loading-animate], [data-reasoning-label]) .animated-gradient-text {
+    animation-timing-function: steps(24, end);
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+
   .animated-gradient-text-foreground {
     --animated-gradient-text-strong: var(--color-foreground);
   }

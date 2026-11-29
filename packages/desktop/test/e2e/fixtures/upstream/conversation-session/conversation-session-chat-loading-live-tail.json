@@ -4,6 +4,24 @@
   "spec": "./test/e2e/conversation-session/history/conversation-session-chat-loading-live-tail.test.ts",
   "fixtures": [
     {
+      "id": "chat-loading-live-tail-follow-up",
+      "metadata": {
+        "kind": "common",
+        "source": "synthetic",
+        "timingPolicy": "fast-text",
+        "syntheticReason": "追问预测也携带本轮输入；返回空候选，将两段受控流留给跟随和离底的主请求。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["你是追问生成器", "E2E_CHAT_LOADING_REAL_LINES"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "{\"candidates\":[]}"
+      }
+    },
+    {
       "id": "upstream-chat-loading-live-tail-controlled-stream",
       "description": "先输出足够长的可折叠思考历史，再以 550ms 间隔输出长正文，稳定覆盖终态折叠与离底滚动权。",
       "metadata": {
@@ -17,7 +35,11 @@
         "method": "POST",
         "pathIncludes": "/messages",
         "bodyIncludes": ["E2E_CHAT_LOADING_REAL_LINES"],
-        "bodyExcludes": ["Generate a concise title", "CRITICAL: Respond with TEXT ONLY"],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "你是追问生成器"
+        ],
         "lastUserMessageIncludes": ["E2E_CHAT_LOADING_REAL_LINES"]
       },
       "response": {

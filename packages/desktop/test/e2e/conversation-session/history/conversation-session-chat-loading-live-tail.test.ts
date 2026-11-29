@@ -535,9 +535,9 @@ async function installChatLoadingLayoutProbe() {
       const slotRect = slot?.getBoundingClientRect();
       const loadingRect = loading?.getBoundingClientRect();
       const iconRect = loading?.querySelector("[data-chat-loading-icon]")?.getBoundingClientRect();
-      // Loading 已改为 SVG 球体，旧点阵类名已删除；继续验证图标居中和文字间距。
-      const glyphRect = loading
-        ?.querySelector("[data-chat-loading-icon] svg")
+      // 动态画布和减少动态效果时的静态 Z 共用图标槽，只测量当前显示的字形。
+      const glyphRect = Array.from(loading?.querySelectorAll("[data-chat-loading-icon] > *") ?? [])
+        .find((glyph) => glyph.getClientRects().length > 0)
         ?.getBoundingClientRect();
       const labelRect = loading
         ?.querySelector("[data-chat-loading-icon] + span")

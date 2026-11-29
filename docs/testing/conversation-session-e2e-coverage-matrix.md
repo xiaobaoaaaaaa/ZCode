@@ -5599,6 +5599,8 @@ SPT08（2026-11-04）：covered / pending-review。`packages/ui/test/browser/man
 
 SPT06 / LoaderCircle（2026-11-05）：侧栏加载图标统一为圆环；补齐夹具服务上下文，将过期的消息区像素断言更新为球体 RAF 动画断言。Chromium 桌面/手机宽度 × Zai Light/Zai Dark 的 SPT06 4/4、公共 Spinner 4/4 通过，截图已检查；证据：`packages/desktop/.e2e-artifacts/new-task-rendering/`。Spinner 同时验证中文可访问名称、尺寸覆盖和旋转。保持 pending-review，不代表真实手机传输或 Windows/Linux 整机验收。规格见 [加载图标](../design/loading-icons.md)。
 
+SPT06（2026-11-29）：消息区改为限帧 Canvas，独立 Electron 渲染器通过桌面/手机宽度 × 深浅主题 4/4。用例验证球体画面变化、减少动态效果时画布停止且静态 Z 可见、文字扫光停止、恢复动态效果后继续绘制，以及侧栏合成旋转和任务完成。相同桌面浅色夹具中，连续三段各 3.3 秒的渲染进程 CPU 读数从 88.7%、92.4%、86.9% 降到 10.6%、10.3%、10.3%（单逻辑核为 100%）。记录见 `packages/desktop/.e2e-artifacts/running-animation-cpu/`，保持 pending-review。
+
 SPT08 新建回归（2026-11-04）：covered / pending-review。`packages/ui/test/browser/manual-review/pending/new-task-rendering.test.mjs` 注册 `session-selection-cases.mjs` 的四组场景，覆盖桌面/手机布局、深浅主题、workspace 同名 task 隔离、DOM 身份和最新文件回调。修复前 4/4 失败：进入会话及新建草稿均更新 44 个项目内容，同工作区全部三行随选择更新，证据 `packages/desktop/.e2e-artifacts/new-session-sidebar-before/`；修复后浏览器 4/4 为项目零更新、切换仅更新原/新选中行，新建只取消原行选中，证据 `packages/desktop/.e2e-artifacts/new-session-sidebar-browser-final/`；macOS Electron 独立 renderer 4/4 同样通过，证据 `packages/desktop/.e2e-artifacts/new-session-sidebar-electron-final/`。
 
 真实 macOS Dev App 使用 `new-task-shortcut.test.mjs` 回放原会话的新建场景，50 项目、深浅主题各点击新建和原生 Cmd+N 一次。四次均记录旧 session → null → 预热 session，观察到真实预热完成；项目内容零更新，77/77 项目/任务 DOM 节点保留。证据 `packages/desktop/.e2e-artifacts/new-session-sidebar-live-final/`，可通过 `ZCODE_E2E_TASK_ID` 指定已有会话。首次验证曾发现补全 workspacePurpose 导致整份 tabs 换引用，导航和远端同步菜单回调随之重建；此次继续收窄导航、同步菜单与会话行连接 hook 的依赖，完整 App 候选新增这一回归。渲染次数不等同于 FPS，首帧耗时仅作现场观测。

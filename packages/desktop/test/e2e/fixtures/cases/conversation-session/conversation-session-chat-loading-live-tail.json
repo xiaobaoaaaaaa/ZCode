@@ -9,6 +9,13 @@
   "fileFixtures": [],
   "requests": [
     {
+      "id": "chat-loading-live-tail-follow-up",
+      "kind": "common",
+      "source": "synthetic",
+      "timingPolicy": "fast-text",
+      "syntheticReason": "追问预测也携带本轮输入；返回空候选，将两段受控流留给跟随和离底的主请求。"
+    },
+    {
       "id": "upstream-chat-loading-live-tail-controlled-stream",
       "kind": "main",
       "source": "synthetic",
