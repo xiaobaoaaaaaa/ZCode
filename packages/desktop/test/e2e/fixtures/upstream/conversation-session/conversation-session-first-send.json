@@ -18,7 +18,7 @@
       },
       "response": {
         "statusCode": 200,
-        "text": "{\"candidates\":[{\"text\":\"如何验证这次修改？\",\"confidence\":0.96}]}"
+        "text": "{\"candidates\":[{\"text\":\"还有哪些细节？\",\"confidence\":0.35},{\"text\":\"如何验证这次修改？\",\"confidence\":0.55}]}"
       }
     },
     {

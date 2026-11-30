@@ -2,7 +2,7 @@
 
 手机远控输入预测（ghost hint）：手机按草稿向桌面发起 `v4/conversation/inputPrediction` 只读查询，桌面 Host 转发给 CLI 旁路调用模型，返回最多 3 个续写候选。完整规格见 `docs/web-remote-control/mobile-input-prediction.md`。
 
-桌面与 Web Composer 的 `useFollowUpQuestion` 在首个完成回答后查询 `purpose: "followUpQuestion"`，由 Lexical 展示候选并在空编辑器内按 Tab 时采纳。其余调用沿用原预测门槛。
+桌面与 Web Composer 的 `useFollowUpQuestion` 在首个完成回答后查询 `purpose: "followUpQuestion"`，CLI 对有效追问仅按分数排序，有候选即返回 show，由 Lexical 展示最高分候选并在空编辑器内按 Tab 时采纳。其余调用沿用原预测门槛。
 
 服务端包括：本目录 `contract.ts`（线格式 schema 与纯函数）、`packages/services/src/zcode-agent/inputPredictionSwitch.ts`（Host 侧开关）、CLI 的 `input-prediction-handler.ts`（协议处理）与 `input-prediction-sidecar.ts`（模型调用）。
 

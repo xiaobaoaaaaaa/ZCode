@@ -70,6 +70,30 @@ describe("toInputPredictionSuffix", () => {
 });
 
 describe("decideInputPrediction", () => {
+  it("有效追问按分数排序，手机草稿续写仍要求达到门槛", () => {
+    const input = {
+      rawCandidates: [
+        { text: "  ", confidence: 1 },
+        { text: "如何部署？", confidence: 0.35 },
+        { text: "如何验证？", confidence: 0.55 },
+      ],
+      recentUserInputs: [],
+      turnCount: 1,
+    };
+    const followUp = decideInputPrediction({ ...input, purpose: "followUpQuestion", draft: "" });
+    expect(followUp.decision).toBe("show");
+    expect(followUp.candidates[0]?.text).toBe("如何验证？");
+    expect(decideInputPrediction({ ...input, draft: "请问" }).decision).toBe("suppress_below_threshold");
+    const filtered = decideInputPrediction({
+      ...input,
+      purpose: "followUpQuestion",
+      draft: "",
+      recentUserInputs: ["如何部署？", "如何验证？"],
+    });
+    expect(filtered.candidates).toEqual([]);
+    expect(filtered.decision).toBe("suppress_below_threshold");
+  });
+
   it("轮数不够时 suppress_no_context", () => {
     expect(
       decideInputPrediction({
