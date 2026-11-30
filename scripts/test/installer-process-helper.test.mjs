@@ -218,21 +218,43 @@ test(
       },
     );
 
-    for (const [mode, stage] of [
-      ["--restricted", "terminate-open-failed"],
-      ["--deny-query", "query-open-failed"],
-    ]) {
-      await t.test(`target ${mode} returns 2 with real ERROR_ACCESS_DENIED`, async (t) => {
+    for (const withTarget of [false, true]) {
+      await t.test(
+        `unqueryable other copy survives cleanup (target running: ${withTarget})`,
+        async (t) => {
+          const context = await scenario(t);
+          const before = await readFile(context.target);
+          const other = await context.start(context.other, "--deny-query");
+          assert.match(other.stdout, /query-open-error=5/);
+          const target = withTarget ? await context.start(context.target, "--normal") : null;
+          const result = await context.run();
+          await expectExit(result, 0);
+          expectStage(result, "query-access-denied", other.child.pid, 5);
+          expectStage(result, "target-image-available", 0);
+          expectStage(result, "stop-completed", 0);
+          if (target) {
+            expectStage(result, "exited", target.child.pid);
+            await expectExit(target, 0);
+          }
+          await expectAlive(other);
+          assert.deepEqual(await readFile(context.target), before);
+        },
+      );
+    }
+
+    for (const mode of ["--restricted", "--deny-query"]) {
+      await t.test(`target ${mode} blocks cleanup and stays alive`, async (t) => {
         const context = await scenario(t);
         const target = await context.start(context.target, mode);
         assert.match(target.stdout, /terminate-open-error=5/);
-        assert.match(
-          target.stdout,
-          new RegExp(`query-open-error=${mode === "--deny-query" ? 5 : 0}`),
-        );
         const result = await context.run();
         await expectExit(result, 2);
-        expectStage(result, stage, target.child.pid, 5);
+        if (mode === "--deny-query") {
+          expectStage(result, "query-access-denied", target.child.pid, 5);
+          assert.match(result.stdout, /stage=target-image-probe-failed pid=0 win32-error=[1-9]\d*/);
+        } else {
+          expectStage(result, "terminate-open-failed", target.child.pid, 5);
+        }
         assert.doesNotMatch(result.stdout, /stage=stop-completed/);
         await expectAlive(target);
       });

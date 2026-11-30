@@ -86,23 +86,24 @@ int scan(const std::wstring& expected, bool terminate) {
   }
   const wchar_t* name = wcsrchr(expected.c_str(), L'\\');
   name = name ? name + 1 : expected.c_str();
+  DWORD firstDeniedPid = 0;
   do {
     if (_wcsicmp(entry.szExeFile, name) != 0) continue;
     const DWORD pid = entry.th32ProcessID;
     // 修复原因：其他目录的同名进程可能拒绝终止权限；识别前只申请查询权限。
     Handle query(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
-    if (!query.value) {
-      const DWORD error = GetLastError();
-      if (error == ERROR_INVALID_PARAMETER) continue;
-      report("query-open-failed", pid, error);
-      return 2;
-    }
-    if (exited(query.value)) continue;
+    DWORD error = query.value ? ERROR_SUCCESS : GetLastError();
+    if (!query.value && error == ERROR_INVALID_PARAMETER) continue;
+    if (query.value && exited(query.value)) continue;
     std::wstring path;
-    DWORD error = 0;
-    if (!imagePath(query.value, path, error)) {
-      if (exited(query.value)) continue;
-      report("query-failed", pid, error);
+    if (!query.value || !imagePath(query.value, path, error)) {
+      if (query.value && exited(query.value)) continue;
+      // 远程用户的独立副本可能拒绝查询；先收口可验证的目标，复查后再核对目标文件。
+      if (error == ERROR_ACCESS_DENIED) {
+        if (!firstDeniedPid) firstDeniedPid = pid;
+        continue;
+      }
+      report(query.value ? "query-failed" : "query-open-failed", pid, error);
       return 2;
     }
     if (!samePath(path, expected)) continue;
@@ -150,6 +151,19 @@ int scan(const std::wstring& expected, bool terminate) {
   if (error != ERROR_NO_MORE_FILES) {
     report("enumerate-failed", 0, error);
     return 2;
+  }
+  if (!terminate && firstDeniedPid) {
+    report("query-access-denied", firstDeniedPid, ERROR_ACCESS_DENIED);
+    // Windows 拒绝向正在作为可执行映像使用的文件授予 FILE_WRITE_DATA。
+    // 仅打开已有文件，不写入；失败可能来自文件 ACL 或其他占用，不能归因于该 PID。
+    Handle probe(CreateFileW(expected.c_str(), FILE_WRITE_DATA,
+                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (probe.value == INVALID_HANDLE_VALUE) {
+      report("target-image-probe-failed", 0, GetLastError());
+      return 2;
+    }
+    report("target-image-available", 0);
   }
   return 0;
 }
