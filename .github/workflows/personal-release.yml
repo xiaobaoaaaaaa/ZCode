@@ -73,7 +73,13 @@ jobs:
           pnpm install --frozen-lockfile --child-concurrency=1
       - name: Verify Windows multi-user installer process cleanup
         if: matrix.target == 'win-x64'
-        run: node --test scripts/test/installer-process-helper.test.mjs
+        shell: pwsh
+        run: |
+          # Windows runner 的调试特权允许绕过夹具的进程 DACL；只在这个测试步骤中禁用。
+          [System.Diagnostics.Process]::LeaveDebugMode()
+          whoami /priv | Select-String SeDebugPrivilege
+          node --test scripts/test/installer-process-helper.test.mjs
+          exit $LASTEXITCODE
       - name: Validate release tooling and baseline
         if: matrix.target == 'linux-x64'
         run: |
