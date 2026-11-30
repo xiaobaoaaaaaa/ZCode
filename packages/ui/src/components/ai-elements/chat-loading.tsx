@@ -57,110 +57,110 @@ const ORB_SPHERE = Array.from({ length: ORB_POINT_COUNT }, (_, index) => {
 });
 const easeOrbMorph = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
+function drawOrbs(context: CanvasRenderingContext2D, now: number, elapsedMs: number) {
+  context.clearRect(0, 0, 20, 20);
+  const elapsed = elapsedMs % 8240;
+  // 只延长纯球体阶段，保留原有变形速度与 Z 停留时间。
+  const morph =
+    elapsed < 5000
+      ? 0
+      : elapsed < 6296
+        ? easeOrbMorph((elapsed - 5000) / 1296)
+        : elapsed < 7160
+          ? 1
+          : elapsed < 7952
+            ? 1 - easeOrbMorph((elapsed - 7160) / 792)
+            : 0;
+  const angle = (now / 2500) * Math.PI * 2;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  ORB_SPHERE.forEach((sphere, index) => {
+    const target = ORB_Z_TARGETS.get(index);
+    const [sx, sy, sz] = sphere;
+    const orbX = 10 + 8.5 * (sx * cos + sz * sin);
+    const orbY = 10 - 8.5 * sy;
+    const depth = (-sx * sin + sz * cos + 1) / 2;
+    const orbOpacity = index % 3 === 0 ? 0.35 + 0.6 * depth : 0;
+    const stagger =
+      morph === 0 || morph === 1
+        ? morph
+        : Math.max(0, Math.min(1, morph + (index / ORB_POINT_COUNT - 0.5) * 0.06));
+    const [zx, zy] = target ?? [orbX, orbY];
+    const dx = zx - orbX;
+    const dy = zy - orbY;
+    const length = Math.hypot(dx, dy) || 1;
+    const arc = Math.sin(Math.PI * stagger) * 0.45 * (index % 2 ? 1 : -1);
+    const opacity = orbOpacity + ((target ? 1 : 0) - orbOpacity) * stagger;
+    if (opacity <= 0) return;
+    context.globalAlpha = opacity;
+    context.beginPath();
+    context.arc(
+      orbX + dx * stagger - (dy / length) * arc,
+      orbY + dy * stagger + (dx / length) * arc,
+      0.5,
+      0,
+      2 * Math.PI,
+    );
+    context.fill();
+  });
+}
+
 export function ChatLoadingOrbs() {
-  const groupRef = useRef<SVGGElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const dots = Array.from(groupRef.current?.querySelectorAll("circle") ?? []);
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let frameId = 0;
-    let startedAt = performance.now();
-    const setDot = (dot: SVGCircleElement, x: number, y: number, r: number, opacity: number) => {
-      dot.setAttribute("cx", x.toFixed(2));
-      dot.setAttribute("cy", y.toFixed(2));
-      dot.setAttribute("r", r.toFixed(2));
-      dot.setAttribute("opacity", opacity.toFixed(2));
-    };
-    const frame = (now: number) => {
-      const elapsed = (now - startedAt) % 8240;
-      // 只延长纯球体阶段，保留原有变形速度与 Z 停留时间。
-      const morph =
-        elapsed < 5000
-          ? 0
-          : elapsed < 6296
-            ? easeOrbMorph((elapsed - 5000) / 1296)
-            : elapsed < 7160
-              ? 1
-              : elapsed < 7952
-                ? 1 - easeOrbMorph((elapsed - 7160) / 792)
-                : 0;
-      const angle = (now / 2500) * Math.PI * 2;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      dots.forEach((dot, index) => {
-        const sphere = ORB_SPHERE[index];
-        const target = ORB_Z_TARGETS.get(index);
-        if (!sphere) return;
-        const [sx, sy, sz] = sphere;
-        const orbX = 10 + 8.5 * (sx * cos + sz * sin);
-        const orbY = 10 - 8.5 * sy;
-        const depth = (-sx * sin + sz * cos + 1) / 2;
-        const orbOpacity = index % 3 === 0 ? 0.35 + 0.6 * depth : 0;
-        const stagger =
-          morph === 0 || morph === 1
-            ? morph
-            : Math.max(0, Math.min(1, morph + (index / dots.length - 0.5) * 0.06));
-        const [zx, zy] = target ?? [orbX, orbY];
-        const dx = zx - orbX;
-        const dy = zy - orbY;
-        const length = Math.hypot(dx, dy) || 1;
-        const arc = Math.sin(Math.PI * stagger) * 0.45 * (index % 2 ? 1 : -1);
-        setDot(
-          dot,
-          orbX + dx * stagger - (dy / length) * arc,
-          orbY + dy * stagger + (dx / length) * arc,
-          0.5,
-          orbOpacity + ((target ? 1 : 0) - orbOpacity) * stagger,
-        );
-      });
-      frameId = window.requestAnimationFrame(frame);
-    };
-    const updateMotion = () => {
-      window.cancelAnimationFrame(frameId);
-      if (reducedMotion.matches) {
-        dots.forEach((dot, index) => {
-          const target = ORB_Z_TARGETS.get(index);
-          const [x, y] = target ?? [10, 10];
-          setDot(dot, x, y, 0.5, target ? 1 : 0);
-        });
-      } else {
-        startedAt = performance.now();
-        frameId = window.requestAnimationFrame(frame);
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    let visible = false;
+    let timer: number | undefined;
+    const startedAt = performance.now();
+    const draw = () => {
+      const size = Math.max(1, Math.round(20 * window.devicePixelRatio));
+      if (canvas.width !== size || canvas.height !== size) {
+        canvas.width = size;
+        canvas.height = size;
       }
+      context.setTransform(size / 20, 0, 0, size / 20, 0, 0);
+      context.fillStyle = getComputedStyle(canvas).color;
+      const now = performance.now();
+      drawOrbs(context, now, now - startedAt);
     };
-    updateMotion();
-    reducedMotion.addEventListener("change", updateMotion);
+    const sync = () => {
+      window.clearInterval(timer);
+      if (!visible || document.hidden) return;
+      // 高刷屏逐帧写 105 个 SVG 圆点会持续触发布局；仅在可见时重绘这块 20px 画布。
+      draw();
+      timer = window.setInterval(draw, Math.ceil(1000 / 24));
+    };
+    const observer = new IntersectionObserver((entries) => {
+      visible = entries.at(-1)?.isIntersecting ?? false;
+      sync();
+    });
+    observer.observe(canvas);
+    document.addEventListener("visibilitychange", sync);
     return () => {
-      window.cancelAnimationFrame(frameId);
-      reducedMotion.removeEventListener("change", updateMotion);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      window.clearInterval(timer);
     };
   }, []);
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 20 20"
-      className="size-5 shrink-0 overflow-visible text-brand"
-    >
-      <g
-        ref={groupRef}
-        fill="currentColor"
-        style={{
-          filter: "drop-shadow(0 0 0.2px color-mix(in srgb, currentColor 25%, transparent))",
-        }}
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="size-5 shrink-0 text-brand motion-reduce:hidden"
+      />
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className="hidden size-5 shrink-0 fill-current text-brand motion-reduce:block"
       >
-        {ORB_SPHERE.map((_, index) => {
-          const target = ORB_Z_TARGETS.get(index);
-          return (
-            <circle
-              key={index}
-              cx={target?.[0] ?? 10}
-              cy={target?.[1] ?? 10}
-              r={0.5}
-              opacity={target ? 1 : 0}
-            />
-          );
-        })}
-      </g>
-    </svg>
+        {ORB_Z_POINTS.map(([x, y]) => (
+          <circle key={`${x}-${y}`} cx={x} cy={y} r={0.5} />
+        ))}
+      </svg>
+    </>
   );
 }
 

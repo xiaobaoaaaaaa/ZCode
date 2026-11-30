@@ -1,3 +1,4 @@
+import { assertChatLoadingMotion } from "./chat-loading-motion.mjs";
 import { registerSessionSelectionCases } from "./session-selection-cases.mjs";
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
@@ -563,12 +564,8 @@ for (const mobile of [false, true])
             ]),
           );
           const animationBefore = await animationState();
-          const orbs = page.getByTestId("fixture-chat-loading").locator("svg g");
-          const orbsBefore = await orbs.innerHTML();
           await page.waitForTimeout(150);
           const animationAfter = await animationState();
-          // 消息区已改为 RAF 驱动的球体，旧像素 CSS 动画断言不再适用；侧栏仍验证合成旋转。
-          assert.notEqual(await orbs.innerHTML(), orbsBefore);
           assert.equal(animationBefore.length, 1);
           assert.equal(animationAfter.length, 1);
           for (let index = 0; index < animationBefore.length; index++) {
@@ -604,6 +601,7 @@ for (const mobile of [false, true])
             join(artifacts, `animation-${mobile}-${theme}.json`),
             JSON.stringify({ animationAfter, styleRecalculations, compositorReasons }, null, 2),
           );
+          await assertChatLoadingMotion(page);
           await cdp.detach();
           await page.screenshot({ path: join(artifacts, `loading-${mobile}-${theme}.png`) });
           await page.waitForFunction(
