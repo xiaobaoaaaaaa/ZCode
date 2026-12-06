@@ -1870,7 +1870,7 @@ nodes:
       - symbol: "ApiProviderModelRuntime"
         file: "apps/zcode-cli/packages/bootstrap/src/app/provider-registry-model-runtime.ts"
     invariants:
-      - "Codex account sync owns membership. Built-in Responses endpoint rules supply the catalog-calibrated effective context, input formats and ordered reasoning levels for known subscription models; Personal exact overrides apply last."
+      - "Codex account sync owns membership. The selected Built-in snapshot adds Personal edition Responses endpoint rules supplying the catalog-calibrated effective context, input formats and ordered reasoning levels for known subscription models; Personal exact overrides apply last."
       - "Model input/output format facts use the same properties.input_format/output_format shape in Config, Model, Runtime, and protocol; no parallel media capability DTO is authoritative."
       - "Project location metadata is recoverable cache, not OAuth identity. Unreadable metadata is rechecked and conditionally removed under the shared credential-file lock before one bounded rebuild; valid OAuth and unrelated credentials remain intact. Superseded requests cannot recover or commit cache changes."
       - "Provider/Model Config overlays and Personal updates may be sparse; after resolve, validateComplete supplies diagnostics and Provider/Model requireComplete boundaries are the only path into Registry, whose configs and properties are statically complete."

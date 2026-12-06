@@ -6,7 +6,7 @@ import { test } from "node:test";
 export function registerProviderModelEditorCases(getEnvironment) {
   test("Codex Astra editor displays the recommended context, image input and reasoning levels", async () => {
     const { browser, origin } = getEnvironment();
-    const { parseZCodeBuiltinModelConfigRules } = await tsImport(
+    const { parseZCodeBuiltinModelConfigRules, withCodexSubscriptionDefaults } = await tsImport(
       new URL("../../../../../provider/src/index.ts", import.meta.url).href,
       import.meta.url,
     );
@@ -16,7 +16,9 @@ export function registerProviderModelEditorCases(getEnvironment) {
         "utf8",
       ),
     );
-    const rules = parseZCodeBuiltinModelConfigRules(release.config.modelConfigRules);
+    const rules = withCodexSubscriptionDefaults(
+      parseZCodeBuiltinModelConfigRules(release.config.modelConfigRules),
+    );
     const page = await browser.newPage();
     try {
       await page.route("**/resolve?*", async (route) => {

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": 45,
+  "revision": 44,
   "config": {
     "providerConfigRules": {
       "templateRules": [
@@ -3643,72 +3643,6 @@
         }
       ],
       "providerSiteRules": [
-        {
-          "modelMatch": "gpt-(?:6\\.2-sol|6\\.1-(?:sol|terra))",
-          "apiTypeMatch": "openai-responses",
-          "baseUrlMatch": "https://chatgpt\\.com/backend-api/codex",
-          "config": {
-            "properties": {
-              "contextWindow": 475000,
-              "inputFormat": {
-                "supportsText": true,
-                "supportsImage": true,
-                "supportsVideo": false,
-                "supportsAudio": false,
-                "supportsPdf": false
-              }
-            },
-            "optionSpecs": {
-              "reasoningLevel": {
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
-              }
-            }
-          }
-        },
-        {
-          "modelMatch": "gpt-(?:6\\.2-astra|6-(?:astra|sol)|5\\.6-(?:sol|terra))",
-          "apiTypeMatch": "openai-responses",
-          "baseUrlMatch": "https://chatgpt\\.com/backend-api/codex",
-          "config": {
-            "properties": {
-              "contextWindow": 258400,
-              "inputFormat": {
-                "supportsText": true,
-                "supportsImage": true,
-                "supportsVideo": false,
-                "supportsAudio": false,
-                "supportsPdf": false
-              }
-            },
-            "optionSpecs": {
-              "reasoningLevel": {
-                "values": ["low", "medium", "high", "xhigh", "max", "ultra"]
-              }
-            }
-          }
-        },
-        {
-          "modelMatch": "(?:gpt-(?:6-luna|5\\.6-luna|reserve)|codex-auto-review)",
-          "apiTypeMatch": "openai-responses",
-          "baseUrlMatch": "https://chatgpt\\.com/backend-api/codex",
-          "config": {
-            "properties": {
-              "contextWindow": 258400,
-              "inputFormat": {
-                "supportsText": true,
-                "supportsImage": true,
-                "supportsVideo": false,
-                "supportsAudio": false,
-                "supportsPdf": false
-              }
-            },
-            "optionSpecs": {
-              "reasoningLevel": {
-                "values": ["low", "medium", "high", "xhigh", "max"]
-              }
-            }
-          }
-        },
         {
           "modelMatch": "glm-5\\.3-flash",
           "apiTypeMatch": "openai-chat-completions",

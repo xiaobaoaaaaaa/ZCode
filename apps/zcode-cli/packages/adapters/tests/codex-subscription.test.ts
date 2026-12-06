@@ -10,6 +10,7 @@ import {
   ModelConfigRules,
   parseProviderConfig,
   parseZCodeBuiltinModelConfigRules,
+  withCodexSubscriptionDefaults,
   serializeRegistryProviderConfig,
   type RegistryProviderConfig,
 } from "@zcode/provider";
@@ -20,8 +21,10 @@ const astra = { providerId: "personal-codex", modelId: "gpt-6.2-astra" };
 const efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
 async function readModelRules(filename: string) {
   const url = new URL(`../../../../../config/provider/${filename}`, import.meta.url);
-  return parseZCodeBuiltinModelConfigRules(
-    JSON.parse(await readFile(url, "utf8")).config.modelConfigRules,
+  return withCodexSubscriptionDefaults(
+    parseZCodeBuiltinModelConfigRules(
+      JSON.parse(await readFile(url, "utf8")).config.modelConfigRules,
+    ),
   );
 }
 

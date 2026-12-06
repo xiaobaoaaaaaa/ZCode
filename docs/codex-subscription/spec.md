@@ -43,7 +43,7 @@ sequenceDiagram
 
 ## 订阅模型的推荐参数
 
-Host 同步账号的模型成员。智能配置由内置 Provider 的 `providerSiteRules` 按 Responses 协议、Codex 端点及模型 ID 解析。已同步模型加载新配置即可应用推荐值，个人精确覆盖和手动配置优先。
+Host 同步账号的模型成员。Personal 客户端在读取所选 Built-in Release 的配置快照时附加订阅推荐规则，按 Responses 协议、Codex 端点及模型 ID 解析。Bundled、较新的远端 Active 和只持有 Active 的 CLI Worker 使用同一规则。下载内容、修订号及磁盘缓存按原协议比较，个人规则最后叠加。已同步模型加载新配置即可应用推荐值，个人精确覆盖和手动配置优先。
 
 2026-12-06 核对的 Codex 目录按 `context_window × effective_context_window_percent / 100` 给出默认有效窗口。Astra 6.2 的计算为 272,000 × 95% = 258,400。长上下文上限 `max_context_window` 仅用于可选扩展。以下各模型的输入模态均为文本和图片。
 

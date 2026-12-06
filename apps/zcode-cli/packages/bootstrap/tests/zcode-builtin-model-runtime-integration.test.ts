@@ -1,5 +1,8 @@
 import type { CreateAiSdkModelOptions } from "@zcode/adapters/model";
 import type { Model } from "@zcode/contracts";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ApiKeyAccessConfig,
@@ -12,6 +15,7 @@ import {
   type ProviderId,
 } from "@zcode/provider";
 import {
+  decodeZCodeBuiltinRelease,
   NodeZCodeBuiltinProviderConfigSource,
   type ZCodeBuiltinProviderConfigSnapshot,
 } from "@zcode/provider-node";
@@ -34,6 +38,54 @@ beforeAll(async () => {
 afterAll(() => source.dispose());
 
 describe("真实 ZCode Built-in Config 到 Active Model", () => {
+  it("远端 Active 更新及只读 Active 的 Worker 均继承订阅推荐，保持远端版本和原文", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "codex-provider-"));
+    const active = join(dir, "active.json");
+    const host = new NodeZCodeBuiltinProviderConfigSource({
+      bundledFilePath: zcodeBuiltinProviderConfigFilePath,
+      activeFilePath: active,
+      watch: false,
+    });
+    const worker = new NodeZCodeBuiltinProviderConfigSource({
+      bundledFilePath: active,
+      watch: false,
+    });
+    try {
+      const remote = JSON.parse(await readFile(zcodeBuiltinProviderConfigFilePath, "utf8"));
+      remote.revision += 10;
+      remote.config.modelConfigRules.providerSiteRules = [];
+      const release = decodeZCodeBuiltinRelease(remote);
+      expect(await host.applyRemoteRelease(release)).toBe("updated");
+      for (const source of [host, worker]) {
+        const snapshot = await source.read();
+        expect(snapshot.revision).toMatch(`zcode-builtin:${remote.revision}:`);
+        expect(
+          snapshot.models
+            .resolve({
+              modelId: "gpt-6.2-astra",
+              providerId: "codex-test",
+              apiType: "openai-responses",
+              baseUrl: "https://chatgpt.com/backend-api/codex",
+            })
+            .toJSON(),
+        ).toMatchObject({
+          properties: { contextWindow: 258400, inputFormat: { supportsImage: true } },
+          optionSpecs: {
+            reasoningLevel: { values: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+          },
+        });
+      }
+      expect(
+        JSON.parse(await readFile(active, "utf8")).config.modelConfigRules.providerSiteRules,
+      ).toEqual([]);
+      expect(await host.applyRemoteRelease(release)).toBe("unchanged");
+    } finally {
+      host.dispose();
+      worker.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("API Key Personal Overlay 经 Registry 原样装配到 Adapter", () => {
     const providerId = "zai-api";
     const modelId = "glm-5.3";

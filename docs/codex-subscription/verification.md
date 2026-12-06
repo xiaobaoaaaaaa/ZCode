@@ -60,3 +60,7 @@
 - 根类型检查、Adapter 类型检查及架构检查通过。根 Lint 为 0 errors / 546 warnings。CLI 全包 Lint 为 1 error / 87 warnings，错误来自发布基线中已有的 `session-history-hydrator.ts` 超过 800 行。功能图的 Provider Registry 源码种子均存在，全图仍有基线已有的 4 条未解析引用。
 
 复跑模型编辑器用例可执行 `pnpm exec tsx --test --test-name-pattern 'Codex Astra' packages/ui/test/browser/manual-review/pending/provider-settings-batch.test.mjs`，本机通过 `CHROME_EXECUTABLE_PATH` 指定 Edge。订阅、隔离及请求体断言位于 `apps/zcode-cli/packages/adapters/tests/codex-subscription.test.ts`。
+
+### 4.0.0-personal.6 发布复核
+
+安装版读取的 Active revision 为 52，早先只在 Bundled revision 45 中添加规则的方案会在远端刷新后失效。发布实现将三条推荐规则集中到 Provider 快照投影；发布文件保留原始 revision 和内容，个人覆盖继续最后合成。新增 Host 与独立 Worker 的回归先复现了 1,000,000，再验证两端解析为 258,400，并检查重复刷新和磁盘配置。Adapter 与 Bootstrap 五个测试文件共 49 项通过。
