@@ -51,3 +51,5 @@ incomplete 终态、缺失终态、取消、HTTP 错误和原始流式调用透�
 38 项通过。根目录 typecheck、lint、架构门禁通过；CLI typecheck（临时使用根锁文件的
 Turbo 2.9.14，34 项任务成功）及 lint 通过，Lint 保留已有警告。未进行真实账号联网重试
 或安装包升级，本证据仅代表源码与合成 transport 的回归。
+
+Host 为目录和请求级鉴权统一提供自动刷新的 Codex 兼容版本。Responses 默认使用模型可直接执行的最高档 max。

@@ -1,3 +1,4 @@
+import { createCodexClientVersionResolver, stableClientVersionSchema } from "./client-version.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { ICredentialService } from "../credential/credential.js";
@@ -12,9 +13,6 @@ import type {
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 const AUTH = "https://auth.openai.com";
 const BACKEND = "https://chatgpt.com/backend-api";
-const VERSION = "0.159.0";
-// 模型目录按客户端版本返回。实测同一账号用 0.159.0 缺少 GPT-6.2 Sol 和 Astra。
-const MODEL_CATALOG_VERSION = "0.171.0";
 const STORE_KEY = "codex-subscription-accounts-v1";
 const TIMEOUT_MS = 30_000;
 const REFRESH_MARGIN_MS = 60_000;
@@ -34,6 +32,7 @@ const accountSchema = z.object({
   expiresAt: z.number(),
   needsLogin: z.boolean(),
   models: z.array(z.string()),
+  clientVersion: stableClientVersionSchema.optional(),
   plan: z.string().optional(),
 });
 type StoredAccount = z.infer<typeof accountSchema>;
@@ -101,7 +100,7 @@ function expiresAt(token: Token, now: number): number {
       ? exp * 1000
       : now;
 }
-function headers(account: StoredAccount, version = VERSION): Record<string, string> {
+function headers(account: StoredAccount, version: string): Record<string, string> {
   return {
     Authorization: `Bearer ${account.accessToken}`,
     "ChatGPT-Account-Id": account.workspaceId,
@@ -112,6 +111,7 @@ function headers(account: StoredAccount, version = VERSION): Record<string, stri
 
 export function createCodexSubscription(deps: Dependencies) {
   const now = deps.now ?? Date.now;
+  const resolveClientVersion = createCodexClientVersionResolver(deps.fetch, now);
   const pending = new Map<string, PendingLogin>();
   const projections = new Map<string, Pick<CodexAccount, "quota" | "stale" | "error">>();
   const read = async () => {
@@ -258,6 +258,7 @@ export function createCodexSubscription(deps: Dependencies) {
         expiresAt: expiresAt(token, now()),
         needsLogin: false,
         models: previous?.models ?? [],
+        clientVersion: previous?.clientVersion,
       };
       await save([...all.filter((a) => a.id !== account.id), account], () => assertPending(login));
       projections.set(account.id, { ...projections.get(account.id), stale: true });
@@ -352,16 +353,18 @@ export function createCodexSubscription(deps: Dependencies) {
       return withAccount(id, async (a, all) => {
         try {
           await ensureToken(a, all);
+          const version = await resolveClientVersion(a.clientVersion, true);
           const [modelResult, quotaResult] = await Promise.allSettled([
-            json(`${BACKEND}/codex/models?client_version=${MODEL_CATALOG_VERSION}`, {
-              headers: headers(a, MODEL_CATALOG_VERSION),
+            json(`${BACKEND}/codex/models?client_version=${version}`, {
+              headers: headers(a, version),
             }),
-            json(`${BACKEND}/wham/usage`, { headers: headers(a) }),
+            json(`${BACKEND}/wham/usage`, { headers: headers(a, version) }),
           ]);
           if (modelResult.status === "fulfilled") {
             const data = object(modelResult.value);
             const items = data.models ?? data.data ?? data.items;
             if (!Array.isArray(items)) throw new Error("Codex models response is invalid");
+            a.clientVersion = version;
             a.models = [
               ...new Set(
                 items.flatMap((item) => {
@@ -476,12 +479,18 @@ export function createCodexSubscription(deps: Dependencies) {
       }
       return withAccount(accountId, async (a, all) => {
         await ensureToken(a, all);
+        // 目录和推理若声明不同客户端版本，已列出的 Astra 会在发送时收到 model_not_found。
+        const version = await resolveClientVersion(a.clientVersion);
+        if (a.clientVersion !== version) {
+          a.clientVersion = version;
+          await save(all);
+        }
         return {
           apiKey: a.accessToken,
           headers: {
             "ChatGPT-Account-Id": a.workspaceId,
             originator: "codex_cli_rs",
-            version: VERSION,
+            version,
           },
         };
       });

@@ -79,6 +79,75 @@ const host = createCodexSubscription({
   },
 });
 
+test("catalog and execution adopt stable Codex versions and preserve them offline", async () => {
+  const accountId = stored[0].id;
+  let accounts = JSON.stringify(stored);
+  let published = "0.174.0";
+  let clock = Date.now();
+  let catalogVersion;
+  let checks = 0;
+  const options = {
+    now: () => clock,
+    credentials: {
+      load: async () => accounts,
+      save: async (_, value) => {
+        accounts = value;
+      },
+    },
+    providers: {
+      getView: async () => ({
+        providers: [
+          { providerId: "test", effectiveConfig: { access: { type: "codex-account", accountId } } },
+        ],
+      }),
+    },
+    withLock: (operation) => operation(),
+    fetch: async (input, init) => {
+      const url = new URL(input);
+      if (url.origin === "https://registry.npmjs.org") {
+        checks++;
+        assert.equal(url.pathname, "/@openai%2fcodex/latest");
+        assert.equal(new Headers(init.headers).has("authorization"), false);
+        assert.equal(new Headers(init.headers).has("ChatGPT-Account-Id"), false);
+        assert.equal(init.redirect, "error");
+        if (!published) throw Error("offline");
+        return Response.json({ name: "@openai/codex", version: published });
+      }
+      if (url.pathname.endsWith("/models")) {
+        catalogVersion = url.searchParams.get("client_version");
+        assert.equal(new Headers(init.headers).get("version"), catalogVersion);
+        return Response.json({ models: ["gpt-6.2-astra"] });
+      }
+      return Response.json({});
+    },
+  };
+  let runtime = createCodexSubscription(options);
+  const version = async () => (await runtime.resolveRequestAuth(accountId, "test")).headers.version;
+  assert.equal(await version(), published);
+  assert.equal(await version(), published);
+  assert.equal(checks, 1);
+  published = "0.175.0";
+  await runtime.service.refreshAccount(accountId);
+  assert.equal(catalogVersion, published);
+  assert.equal(await version(), published);
+  published = "";
+  runtime = createCodexSubscription(options);
+  assert.equal(await version(), "0.175.0");
+  const failedChecks = checks;
+  assert.equal(await version(), "0.175.0");
+  assert.equal(checks, failedChecks);
+  clock += 11 * 60_000;
+  published = "0.176.0-beta.1";
+  assert.equal(await version(), "0.175.0");
+  clock += 11 * 60_000;
+  published = "0.176.0";
+  assert.equal(await version(), published);
+  accounts = JSON.stringify(stored);
+  published = "";
+  runtime = createCodexSubscription(options);
+  assert.equal(await version(), "0.171.0");
+});
+
 // Exercise actual config validation and persistence, not an accepting create-provider stub.
 test("first sync, repeat sync and new model preserve provider and user model settings", async () => {
   const first = await host.service.connectAccount("fixture-account");

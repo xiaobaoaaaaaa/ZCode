@@ -54,7 +54,6 @@ export function registerProviderModelEditorCases(getEnvironment) {
         "high",
         "xhigh",
         "max",
-        "ultra",
       ]);
     } finally {
       await page.close();

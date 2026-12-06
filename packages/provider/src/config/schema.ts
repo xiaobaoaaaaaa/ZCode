@@ -107,15 +107,16 @@ export function parseZCodeBuiltinModelConfigRules(input: unknown): ModelConfigRu
   ]);
 }
 
-const efforts = ["low", "medium", "high", "xhigh", "max"];
-const allEfforts = [...efforts, "ultra"];
+// 订阅目录的 ultra 会触发 Codex 客户端自动委派；Responses 直接接收的最高 effort 为 max。
 const subscriptionRules: ModelConfigRule[] = (
   [
-    [String.raw`gpt-(?:6\.2-sol|6\.1-(?:sol|terra))`, 475000, allEfforts],
-    [String.raw`gpt-(?:6\.2-astra|6-(?:astra|sol)|5\.6-(?:sol|terra))`, 258400, allEfforts],
-    [String.raw`(?:gpt-(?:6-luna|5\.6-luna|reserve)|codex-auto-review)`, 258400, efforts],
+    [String.raw`gpt-(?:6\.2-sol|6\.1-(?:sol|terra))`, 475000],
+    [
+      String.raw`(?:gpt-(?:6\.2-astra|6-(?:astra|sol|luna)|5\.6-(?:sol|terra|luna)|reserve)|codex-auto-review)`,
+      258400,
+    ],
   ] as const
-).map(([modelMatch, contextWindow, levels]) => ({
+).map(([modelMatch, contextWindow]) => ({
   type: "provider-site",
   apiTypeMatch: "openai-responses",
   baseUrlMatch: String.raw`https://chatgpt\.com/backend-api/codex`,
@@ -131,7 +132,7 @@ const subscriptionRules: ModelConfigRule[] = (
         supportsPdf: false,
       },
     },
-    optionSpecs: { reasoningLevel: { values: levels } },
+    optionSpecs: { reasoningLevel: { values: ["low", "medium", "high", "xhigh", "max"] } },
   }),
 }));
 

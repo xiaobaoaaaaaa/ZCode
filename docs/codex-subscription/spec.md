@@ -18,7 +18,7 @@
 - 额度采用与官方相同的数字 + 进度条小卡，168 小时显示每周，其余按服务端窗口时长命名；条形长度限制在 0–100%，未知额度显示未知，不伪造额度。额外 credits 为 0 时省略，为正数或不限量时显示。过期/重新登录等异常仍可见。
 - 每个账号卡片下展示服务端发现的“可用模型”列表与“同步模型”操作；此列表只表示账号模型目录，不假装是本地已启用列表，不增加无服务状态支撑的开关。同步成功仅在该账号按钮旁显示短状态；不持久化另一份绑定状态。多账号互不混淆。
 - 刷新保留图标按钮及无障碍标签；重新登录和退出在更多菜单中，键盘和手机可达。空账号才显示登录说明。窄屏额度卡自动换行，模型长名不撑破布局；中英文、深浅主题一致。
-- Host 刷新账号模型目录时，在 `client_version` 查询参数和 `version` 请求头中使用已验证的目录兼容版本 `0.171.0`。目录可见性由服务端按账号和客户端版本决定。额度与模型执行继续使用各自现有的请求版本。
+- Host 通过固定 npm 元数据端点匿名读取 OpenAI 发布的 `@openai/codex` 稳定版。首次使用及使用中每六小时检查一次，失败后十分钟再查；账号面板手动刷新可立即重查。请求限时三秒且拒绝重定向。目录查询参数、目录请求头以及每个 Responses 请求共用同一兼容版本。账号保存最近使用的版本，查询失败时沿用它或内置的 0.171.0 下限。型号准入仍由订阅后端决定。
 - 登录只发现账号和模型；“添加 / 同步模型”通过既有 ProviderSettingsService 创建/补充个人供应商，不改变当前会话模型。新建时不传 `initialConfig.group`，分组由 ProviderConfigService 唯一设置；再次同步保留既有模型配置，不重复创建模型或供应商。
 - 同步失败使用专门的重试文案，不把本地配置错误归因为网络或要求重新登录；原始异常不直接显示，避免泄露账号信息。
 
@@ -31,7 +31,7 @@ sequenceDiagram
   Settings->>Panel: 选中 Codex，挂载
   Panel->>Host: listAccounts
   Panel->>Host: 刷新账号目录
-  Host->>Codex: 查询该账号的模型目录（0.171.0）
+  Host->>Codex: 使用当前兼容版本查询模型目录
   Codex-->>Host: 返回该账号的可用模型
   Host-->>Panel: 保存并返回更新后的目录
   Panel->>Host: connectAccount(accountId)
@@ -47,13 +47,13 @@ Host 同步账号的模型成员。Personal 客户端在读取所选 Built-in Re
 
 2026-12-06 核对的 Codex 目录按 `context_window × effective_context_window_percent / 100` 给出默认有效窗口。Astra 6.2 的计算为 272,000 × 95% = 258,400。长上下文上限 `max_context_window` 仅用于可选扩展。以下各模型的输入模态均为文本和图片。
 
-| 模型 ID                                                                     | 有效窗口（token） | 思考档位（从低到高）                 |
-| --------------------------------------------------------------------------- | ----------------: | ------------------------------------ |
-| `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`                               |           475,000 | low、medium、high、xhigh、max、ultra |
-| `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-5.6-sol`, `gpt-5.6-terra` |           258,400 | low、medium、high、xhigh、max、ultra |
-| `gpt-6-luna`, `gpt-5.6-luna`, `gpt-reserve`, `codex-auto-review`            |           258,400 | low、medium、high、xhigh、max        |
+| 模型 ID                                                                     | 有效窗口（token） | 思考档位（从低到高）          |
+| --------------------------------------------------------------------------- | ----------------: | ----------------------------- |
+| `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`                               |           475,000 | low、medium、high、xhigh、max |
+| `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-5.6-sol`, `gpt-5.6-terra` |           258,400 | low、medium、high、xhigh、max |
+| `gpt-6-luna`, `gpt-5.6-luna`, `gpt-reserve`, `codex-auto-review`            |           258,400 | low、medium、high、xhigh、max |
 
-首次选择使用模型的最高支持档位。用户切换档位后，请求使用所选的 `reasoning.effort`。旧会话若保存了新目录不支持的档位，沿用既有的重选流程。目录用于校准内置规则，运行时只对表内模型应用这些推荐参数。
+首次选择使用订阅 Responses 接口支持的最高档 max。Codex 目录中的 ultra 是包含自动委派的客户端模式，直接作为 reasoning.effort 会收到 invalid_value。用户切换档位后，请求使用所选的 `reasoning.effort`。旧会话若保存了新目录不支持的档位，沿用既有的重选流程。目录用于校准内置规则，运行时只对表内模型应用这些推荐参数。
 
 验收覆盖生产和测试配置、旧版同步留下的仅含 enabled 的个人规则、手动覆盖、同名公共 API 模型，以及带图片和所选思考档位的订阅请求。
 

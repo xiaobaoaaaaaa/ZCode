@@ -18,7 +18,7 @@ import { generateText } from "ai";
 
 const codexEndpoint = "https://chatgpt.com/backend-api/codex";
 const astra = { providerId: "personal-codex", modelId: "gpt-6.2-astra" };
-const efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
+const efforts = ["low", "medium", "high", "xhigh", "max"];
 async function readModelRules(filename: string) {
   const url = new URL(`../../../../../config/provider/${filename}`, import.meta.url);
   return withCodexSubscriptionDefaults(
@@ -42,19 +42,19 @@ describe("Codex subscription recommendations", () => {
         true,
       );
       const resolved = ModelConfigRules.composeEffective(rules, personal);
-      for (const [modelId, contextWindow, highest] of [
-        ["gpt-6.2-astra", 258400, "ultra"],
-        ["gpt-6.2-sol", 475000, "ultra"],
-        ["gpt-6.1-sol", 475000, "ultra"],
-        ["gpt-6.1-terra", 475000, "ultra"],
-        ["gpt-6-astra", 258400, "ultra"],
-        ["gpt-6-sol", 258400, "ultra"],
-        ["gpt-5.6-sol", 258400, "ultra"],
-        ["gpt-5.6-terra", 258400, "ultra"],
-        ["gpt-6-luna", 258400, "max"],
-        ["gpt-5.6-luna", 258400, "max"],
-        ["gpt-reserve", 258400, "max"],
-        ["codex-auto-review", 258400, "max"],
+      for (const [modelId, contextWindow] of [
+        ["gpt-6.2-astra", 258400],
+        ["gpt-6.2-sol", 475000],
+        ["gpt-6.1-sol", 475000],
+        ["gpt-6.1-terra", 475000],
+        ["gpt-6-astra", 258400],
+        ["gpt-6-sol", 258400],
+        ["gpt-5.6-sol", 258400],
+        ["gpt-5.6-terra", 258400],
+        ["gpt-6-luna", 258400],
+        ["gpt-5.6-luna", 258400],
+        ["gpt-reserve", 258400],
+        ["codex-auto-review", 258400],
       ] as const) {
         const result = createRegistryModelConfig(resolved.resolve({ ...input, modelId }));
         if (!result.ok) throw Error(JSON.stringify(result.issues));
@@ -67,16 +67,14 @@ describe("Codex subscription recommendations", () => {
           supportsAudio: false,
           supportsPdf: false,
         });
-        expect(config.optionSpecs.reasoningLevel.values).toEqual(
-          highest === "ultra" ? efforts : efforts.slice(0, -1),
-        );
+        expect(config.optionSpecs.reasoningLevel.values).toEqual(efforts);
         const registry = {
           providers: [{ providerId: astra.providerId, models: [{ modelId, config }] }],
         };
         expect(
           completeNewModelSelection(registry, { providerId: astra.providerId, modelId })?.options
             ?.reasoningLevel,
-        ).toBe(highest);
+        ).toBe("max");
       }
 
       const manual = extractManualModelConfig(resolved.resolve(input).toJSON());
@@ -145,7 +143,7 @@ describe("Codex subscription transport", () => {
   });
 
   it.each([
-    [undefined, "ultra"],
+    [undefined, "max"],
     ["text/plain", "low"],
     ["Text/Event-Stream", "medium"],
     ["text/event-stream", "xhigh"],

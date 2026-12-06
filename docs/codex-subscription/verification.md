@@ -64,3 +64,9 @@
 ### 4.0.0-personal.6 发布复核
 
 安装版读取的 Active revision 为 52，早先只在 Bundled revision 45 中添加规则的方案会在远端刷新后失效。发布实现将三条推荐规则集中到 Provider 快照投影；发布文件保留原始 revision 和内容，个人覆盖继续最后合成。新增 Host 与独立 Worker 的回归先复现了 1,000,000，再验证两端解析为 258,400，并检查重复刷新和磁盘配置。Adapter 与 Bootstrap 五个测试文件共 49 项通过。
+
+### 订阅账号实测与兼容版本自动更新
+
+相同账号、Astra 模型及 low 请求下，执行头 0.159.0 返回 HTTP 400 / model_not_found，仅将 version 改为 0.171.0 即获 response.completed。Astra 的 Responses 接口拒绝 ultra，并明确接受 max；Astra 与 Sol 的 max 实测均成功。当前正式实现从 OpenAI 的 npm 元数据取得 0.174.0，使用本机 ZCode 绑定账号、有效模型配置、请求级鉴权与正式 SDK，以 Astra / max 正确识别仓库的红色图片。前述六档模拟结果由该验收更新为五档。
+
+浏览器与服务场景验证目录和执行统一版本、缓存、显式刷新、网络失败、预发布过滤、Host 重启及无缓存回退。目录、上下文和思考档位的校准与自动获取客户端版本是独立行为。

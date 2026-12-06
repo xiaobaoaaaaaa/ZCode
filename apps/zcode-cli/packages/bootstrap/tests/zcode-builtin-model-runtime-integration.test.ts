@@ -71,7 +71,7 @@ describe("真实 ZCode Built-in Config 到 Active Model", () => {
         ).toMatchObject({
           properties: { contextWindow: 258400, inputFormat: { supportsImage: true } },
           optionSpecs: {
-            reasoningLevel: { values: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+            reasoningLevel: { values: ["low", "medium", "high", "xhigh", "max"] },
           },
         });
       }
