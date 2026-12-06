@@ -50,3 +50,13 @@
 验收脚本仍为 `packages/ui/test/browser/manual-review/pending/codex-subscription.test.mjs`，11 项：真实配置服务同步回归、5 组视口/语言/主题、未知额度/重新登录、正数 credits、不限量、空账号登录、多账号反馈隔离。证据保存到 `packages/desktop/.e2e-artifacts/codex-subscription-compact-ui/`。本轮不调用真实账号，不将只读模型目录当作可执行模型配置的证明。
 
 本轮最终结果：11/11 通过；根 typecheck、desktop typecheck:e2e、架构检查均通过；Lint 0 errors / 83 条已有 warnings。完整 Electron 测试未重跑，未打包安装。
+
+## 2026-12-06 订阅模型推荐参数
+
+生产与测试内置配置 revision 45 的 12 个模型逐一对照本机 Codex 模型目录，默认有效窗口、输入模态及有序思考档位均一致。运行时使用内置配置；新型号需要另行校准。
+
+- 定向 CLI 验证共 37 项通过，覆盖订阅请求、OpenCode Go 和参数映射。新增断言在修改前读到 Astra 的 1,000,000，修改后读到 258,400。使用 SDK 和本地 transport 验证了图片数据及用户所选的 `reasoning.effort`，未发送付费请求。
+- 模型编辑器浏览器验收通过，实际控件显示 258,400、图片已选和六个思考档位。原订阅账号同步及浏览器验收 12 项通过。
+- 根类型检查、Adapter 类型检查及架构检查通过。根 Lint 为 0 errors / 546 warnings。CLI 全包 Lint 为 1 error / 87 warnings，错误来自发布基线中已有的 `session-history-hydrator.ts` 超过 800 行。功能图的 Provider Registry 源码种子均存在，全图仍有基线已有的 4 条未解析引用。
+
+复跑模型编辑器用例可执行 `pnpm exec tsx --test --test-name-pattern 'Codex Astra' packages/ui/test/browser/manual-review/pending/provider-settings-batch.test.mjs`，本机通过 `CHROME_EXECUTABLE_PATH` 指定 Edge。订阅、隔离及请求体断言位于 `apps/zcode-cli/packages/adapters/tests/codex-subscription.test.ts`。

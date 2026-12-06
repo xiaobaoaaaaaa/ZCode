@@ -1,12 +1,104 @@
+import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createCodexResponsesFetch } from "../src/model/codex-subscription/index.js";
 import { AiSdkModelExecution } from "../src/model/model-execution.js";
 import {
+  completeNewModelSelection,
+  createRegistryModelConfig,
+  extractManualModelConfig,
+  ModelConfig,
+  ModelConfigRules,
   parseProviderConfig,
+  parseZCodeBuiltinModelConfigRules,
   serializeRegistryProviderConfig,
   type RegistryProviderConfig,
 } from "@zcode/provider";
 import { generateText } from "ai";
+
+const codexEndpoint = "https://chatgpt.com/backend-api/codex";
+const astra = { providerId: "personal-codex", modelId: "gpt-6.2-astra" };
+const efforts = ["low", "medium", "high", "xhigh", "max", "ultra"];
+async function readModelRules(filename: string) {
+  const url = new URL(`../../../../../config/provider/${filename}`, import.meta.url);
+  return parseZCodeBuiltinModelConfigRules(
+    JSON.parse(await readFile(url, "utf8")).config.modelConfigRules,
+  );
+}
+
+describe("Codex subscription recommendations", () => {
+  it.each(["zcode-builtin.json", "zcode-builtin.test.json"])(
+    "%s resolves subscription defaults below personal settings",
+    async (filename) => {
+      const rules = await readModelRules(filename);
+      const input = { ...astra, apiType: "openai-responses", baseUrl: codexEndpoint };
+      // 旧版同步只留下 enabled，推荐字段必须在实际规则合成时补齐。
+      const personal = ModelConfigRules.empty().setExact(
+        astra.providerId,
+        astra.modelId,
+        new ModelConfig({ enabled: true }),
+        true,
+      );
+      const resolved = ModelConfigRules.composeEffective(rules, personal);
+      for (const [modelId, contextWindow, highest] of [
+        ["gpt-6.2-astra", 258400, "ultra"],
+        ["gpt-6.2-sol", 475000, "ultra"],
+        ["gpt-6.1-sol", 475000, "ultra"],
+        ["gpt-6.1-terra", 475000, "ultra"],
+        ["gpt-6-astra", 258400, "ultra"],
+        ["gpt-6-sol", 258400, "ultra"],
+        ["gpt-5.6-sol", 258400, "ultra"],
+        ["gpt-5.6-terra", 258400, "ultra"],
+        ["gpt-6-luna", 258400, "max"],
+        ["gpt-5.6-luna", 258400, "max"],
+        ["gpt-reserve", 258400, "max"],
+        ["codex-auto-review", 258400, "max"],
+      ] as const) {
+        const result = createRegistryModelConfig(resolved.resolve({ ...input, modelId }));
+        if (!result.ok) throw Error(JSON.stringify(result.issues));
+        const { config } = result;
+        expect(config.properties.contextWindow).toBe(contextWindow);
+        expect(config.properties.inputFormat.toJSON()).toEqual({
+          supportsText: true,
+          supportsImage: true,
+          supportsVideo: false,
+          supportsAudio: false,
+          supportsPdf: false,
+        });
+        expect(config.optionSpecs.reasoningLevel.values).toEqual(
+          highest === "ultra" ? efforts : efforts.slice(0, -1),
+        );
+        const registry = {
+          providers: [{ providerId: astra.providerId, models: [{ modelId, config }] }],
+        };
+        expect(
+          completeNewModelSelection(registry, { providerId: astra.providerId, modelId })?.options
+            ?.reasoningLevel,
+        ).toBe(highest);
+      }
+
+      const manual = extractManualModelConfig(resolved.resolve(input).toJSON());
+      const override = ModelConfig.fromData({
+        ...manual,
+        enabled: false,
+        properties: {
+          ...manual.properties,
+          contextWindow: 96000,
+          inputFormat: { ...manual.properties.inputFormat, supportsImage: false },
+        },
+      });
+      const customized = ModelConfigRules.composeEffective(
+        rules,
+        personal.setExact(astra.providerId, astra.modelId, override, false),
+      );
+      expect(customized.resolve(input).toJSON()).toMatchObject({
+        enabled: false,
+        properties: { contextWindow: 96000, inputFormat: { supportsImage: false } },
+      });
+      const api = resolved.resolve({ ...input, baseUrl: "https://api.openai.com/v1" });
+      expect(api.properties?.contextWindow).not.toBe(258400);
+    },
+  );
+});
 
 describe("Codex subscription transport", () => {
   it("normalizes Responses fields while retaining tools, input and cancellation", async () => {
@@ -49,13 +141,18 @@ describe("Codex subscription transport", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, "text/plain", "Text/Event-Stream", "text/event-stream"])(
-    "normalizes non-streaming SDK calls with Content-Type %s after option mapping",
-    async (contentType) => {
+  it.each([
+    [undefined, "ultra"],
+    ["text/plain", "low"],
+    ["Text/Event-Stream", "medium"],
+    ["text/event-stream", "xhigh"],
+  ] as const)(
+    "handles response Content-Type %s with an image and selected effort %s",
+    async (contentType, reasoningLevel) => {
       const terminal = {
         id: "response-test",
         created_at: 1,
-        model: "gpt-test",
+        model: astra.modelId,
         status: "completed",
         output: [
           {
@@ -91,18 +188,26 @@ describe("Codex subscription transport", () => {
         type: "codex-account",
         accountId: "account-test",
       });
+      const rules = await readModelRules("zcode-builtin.json");
+      const config = createRegistryModelConfig(
+        rules.resolve({ ...astra, apiType: "openai-responses", baseUrl: codexEndpoint }),
+      );
+      if (!config.ok) throw Error(JSON.stringify(config.issues));
       const bound = execution.bindModel({
         providerId: "codex-test",
-        modelId: "gpt-test",
+        modelId: astra.modelId,
         providerConfig,
         supportsJsonSchemaOutput: false,
         optionSpecs: {
-          reasoningLevel: { map: "{}" },
-          maxOutputTokens: { map: '{"max_output_tokens": maxOutputTokens}' },
+          reasoningLevel: config.config.optionSpecs.reasoningLevel,
+          maxOutputTokens: config.config.optionSpecs.maxOutputTokens,
         },
       });
+      const image = await readFile(
+        new URL("../../../../../config/provider/regression/fixtures/color.png", import.meta.url),
+      );
       const resolved = bound.resolveRequest({
-        options: { maxOutputTokens: 500, reasoningLevel: "disabled" },
+        options: { maxOutputTokens: 500, reasoningLevel },
         requestAuth: {
           apiKey: "synthetic-ephemeral-token",
           headers: { "ChatGPT-Account-Id": "test-workspace" },
@@ -110,7 +215,15 @@ describe("Codex subscription transport", () => {
       });
       const result = await generateText({
         model: resolved.model,
-        prompt: "hello",
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "hello" },
+              { type: "image", image, mediaType: "image/png" },
+            ],
+          },
+        ],
         providerOptions: resolved.providerOptions as never,
       });
       expect(result.text).toBe("done");
@@ -120,7 +233,24 @@ describe("Codex subscription transport", () => {
         "Bearer synthetic-ephemeral-token",
       );
       expect(JSON.parse(String(init?.body))).not.toHaveProperty("max_output_tokens");
-      expect(JSON.parse(String(init?.body))).toMatchObject({ store: false, stream: true });
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        model: astra.modelId,
+        store: false,
+        stream: true,
+        reasoning: { effort: reasoningLevel },
+        input: [
+          {
+            role: "user",
+            content: [
+              { type: "input_text" },
+              {
+                type: "input_image",
+                image_url: `data:image/png;base64,${image.toString("base64")}`,
+              },
+            ],
+          },
+        ],
+      });
       expect(routing.resolve).not.toHaveBeenCalled();
       expect(resolved.providerOptions).toMatchObject({ openai: { store: false } });
     },

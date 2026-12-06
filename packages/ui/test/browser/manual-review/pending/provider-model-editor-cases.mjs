@@ -1,7 +1,64 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { tsImport } from "tsx/esm/api";
 import { test } from "node:test";
 
 export function registerProviderModelEditorCases(getEnvironment) {
+  test("Codex Astra editor displays the recommended context, image input and reasoning levels", async () => {
+    const { browser, origin } = getEnvironment();
+    const { parseZCodeBuiltinModelConfigRules } = await tsImport(
+      new URL("../../../../../provider/src/index.ts", import.meta.url).href,
+      import.meta.url,
+    );
+    const release = JSON.parse(
+      await readFile(
+        new URL("../../../../../../config/provider/zcode-builtin.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    const rules = parseZCodeBuiltinModelConfigRules(release.config.modelConfigRules);
+    const page = await browser.newPage();
+    try {
+      await page.route("**/resolve?*", async (route) => {
+        const modelId = new URL(route.request().url()).searchParams.get("id");
+        const inheritedConfig = rules
+          .resolve({
+            modelId,
+            providerId: "personal-codex",
+            apiType: "openai-responses",
+            baseUrl: "https://chatgpt.com/backend-api/codex",
+          })
+          .toJSON();
+        await route.fulfill({
+          json: { inheritedConfig, effectiveConfig: inheritedConfig, issues: [], revision: 1 },
+        });
+      });
+      await page.goto(`${origin}fixture?locale=zh-CN&theme=light&access=manual`);
+      await page.getByTestId("model-provider-add-model-button").click();
+      const id = page.locator("[data-model-identity-row] input");
+      await id.fill("gpt-6.2-astra");
+      await id.blur();
+      await page.locator("[data-model-advanced-trigger]").click();
+      await page
+        .locator('[data-model-settings-group="tokens"] input[placeholder="258400"]')
+        .waitFor();
+      assert.equal(
+        await page.locator('[data-model-input-modality="image"]').getAttribute("aria-pressed"),
+        "true",
+      );
+      assert.deepEqual(await page.locator("[data-model-reasoning-chip]").allTextContents(), [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max",
+        "ultra",
+      ]);
+    } finally {
+      await page.close();
+    }
+  });
+
   for (const [width, locale, theme] of [
     [390, "zh-CN", "light"],
     [1200, "en-US", "dark"],

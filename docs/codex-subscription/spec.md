@@ -41,6 +41,22 @@ sequenceDiagram
   Settings->>Panel: 切换导航，卸载并取消待授权登录
 ```
 
+## 订阅模型的推荐参数
+
+Host 同步账号的模型成员。智能配置由内置 Provider 的 `providerSiteRules` 按 Responses 协议、Codex 端点及模型 ID 解析。已同步模型加载新配置即可应用推荐值，个人精确覆盖和手动配置优先。
+
+2026-12-06 核对的 Codex 目录按 `context_window × effective_context_window_percent / 100` 给出默认有效窗口。Astra 6.2 的计算为 272,000 × 95% = 258,400。长上下文上限 `max_context_window` 仅用于可选扩展。以下各模型的输入模态均为文本和图片。
+
+| 模型 ID                                                                     | 有效窗口（token） | 思考档位（从低到高）                 |
+| --------------------------------------------------------------------------- | ----------------: | ------------------------------------ |
+| `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`                               |           475,000 | low、medium、high、xhigh、max、ultra |
+| `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-5.6-sol`, `gpt-5.6-terra` |           258,400 | low、medium、high、xhigh、max、ultra |
+| `gpt-6-luna`, `gpt-5.6-luna`, `gpt-reserve`, `codex-auto-review`            |           258,400 | low、medium、high、xhigh、max        |
+
+首次选择使用模型的最高支持档位。用户切换档位后，请求使用所选的 `reasoning.effort`。旧会话若保存了新目录不支持的档位，沿用既有的重选流程。目录用于校准内置规则，运行时只对表内模型应用这些推荐参数。
+
+验收覆盖生产和测试配置、旧版同步留下的仅含 enabled 的个人规则、手动覆盖、同名公共 API 模型，以及带图片和所选思考档位的订阅请求。
+
 ## 所有者与接口
 
 - Host 的 Codex subscription service 唯一管理授权过程、账号、刷新和额度；凭据复用加密 CredentialService。
