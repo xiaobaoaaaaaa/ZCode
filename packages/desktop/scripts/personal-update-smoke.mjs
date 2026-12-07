@@ -122,6 +122,25 @@ try {
         {
           name: "personal-smoke-boundaries",
           setup(api) {
+            if (["deb", "rpm", "pacman"].includes(mode)) {
+              // GitHub Linux runner 默认免密 sudo；只替换 Main 的权限探测，确保两条授权路径可重放。
+              api.onResolve({ filter: /^node:child_process$/ }, (args) =>
+                basename(args.importer) === "autoUpdater.ts"
+                  ? { path: "sudo-probe", namespace: "personal-smoke" }
+                  : undefined,
+              );
+              api.onLoad({ filter: /^sudo-probe$/, namespace: "personal-smoke" }, () => ({
+                contents: `
+                  import assert from "node:assert/strict";
+                  export function execFile(command, args, options, callback) {
+                    assert.equal(command, "sudo");
+                    assert.deepEqual(args, ["-n", "-v"]);
+                    const { name } = JSON.parse(process.env.ZCODE_PERSONAL_SMOKE_SCENARIO);
+                    callback(name === "sudo-authorized" ? null : Object.assign(new Error("sudo authorization required"), {code: 1}), "", "");
+                  }
+                `,
+              }));
+            }
             api.onLoad({ filter: /manifestUpdateProvider\.ts$/ }, async ({ path }) => ({
               contents: (await readFile(path, "utf8"))
                 .replace('"https://github.com/xiaobaoaaaaaa/ZCode"', JSON.stringify(origin))
@@ -168,7 +187,9 @@ try {
             "corrupt-download",
             "cancel",
           ]
-        : ["update"];
+        : mode === "deb"
+          ? ["update", "sudo-authorized"]
+          : ["update"];
     for (const name of names) {
       scenario = { mode, name, extension };
       requests = [];

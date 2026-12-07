@@ -17,6 +17,11 @@ import { PersonalGitHubUpdateProvider } from "../src/main/manifestUpdateProvider
 const scenario = JSON.parse(process.env.ZCODE_PERSONAL_SMOKE_SCENARIO);
 const root = process.env.ZCODE_PERSONAL_SMOKE_ROOT;
 const origin = process.env.ZCODE_PERSONAL_SMOKE_ORIGIN;
+const isLinuxSystemPackage = ["deb", "rpm", "pacman"].includes(scenario.mode);
+if (isLinuxSystemPackage) {
+  // root 会跳过 sudo 探测；固定为普通用户，让测试只依赖场景指定的授权状态。
+  Object.defineProperty(process, "getuid", { value: () => 1000, configurable: true });
+}
 app.setPath("userData", root);
 Object.defineProperty(app, "isPackaged", { value: true });
 app.getVersion = () => "3.17.1-personal.3";
@@ -167,13 +172,15 @@ async function run() {
         autoUpdater.quitAndInstall = () => {
           installOrder.push("install");
         };
-        if (["deb", "rpm", "pacman"].includes(scenario.mode)) {
+        let authorizationPrompts = 0;
+        if (isLinuxSystemPackage && scenario.name === "sudo-authorized") {
+          dialog.showMessageBox = async () => assert.fail("authorized sudo must skip the prompt");
+        } else if (isLinuxSystemPackage) {
           // 真实安装动作已替换；覆盖官方系统包提示的推迟与继续两个入口。
-          dialog.showMessageBox = async () => ({ response: 1 });
+          dialog.showMessageBox = async () => ({ response: ++authorizationPrompts === 1 ? 1 : 0 });
           await assert.rejects(handlers.get("zcode:quit-and-install-update")(), /postponed/);
           assert.deepEqual(installOrder, []);
           assert.equal(getAutoUpdaterState().kind, "update-downloaded");
-          dialog.showMessageBox = async () => ({ response: 0 });
         }
         const install = handlers.get("zcode:quit-and-install-update");
         const first = install();
@@ -185,6 +192,9 @@ async function run() {
             : install(),
         ]);
         assert.deepEqual(installOrder, ["prepare", "install"]);
+        if (isLinuxSystemPackage && scenario.name !== "sudo-authorized") {
+          assert.equal(authorizationPrompts, 2);
+        }
         assert.deepEqual(errors, []);
       }
     }
