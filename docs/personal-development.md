@@ -27,6 +27,8 @@ gh repo set-default xiaobaoaaaaaa/ZCode
 
 ## 同步官方更新
 
+每次从包含现有定制的最新 Personal 发布分支出发；当前 fork 以 `release/<version>` 承载该版本。先确认官方提交与共同基线，按使用场景核对两边改动。相同功能采用官方实现；存在部分重叠时，把 Personal 独有能力和测试接到官方入口，并在版本规格中记录决定。下文的 `personal` 指实际承载定制的分支。
+
 逐步执行，任一步失败即停止。开始前运行 `git status --short`，确认工作区干净；已有改动应先在所属分支提交或由开发者自行保存。
 
 ```sh

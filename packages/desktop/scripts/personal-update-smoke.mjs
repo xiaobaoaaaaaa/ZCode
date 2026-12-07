@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { build } from "esbuild";
 import { _electron } from "playwright-core";
 import { expectedFiles, targets } from "../../../scripts/personal-release.mjs";
@@ -140,7 +140,7 @@ try {
               contents: `const pkg = require('electron-updater'); module.exports = {...pkg, autoUpdater: new pkg.${updater}()};`,
             }));
             api.onResolve({ filter: /^\.\/logger\.js$/ }, (args) =>
-              args.importer.endsWith("/autoUpdater.ts")
+              basename(args.importer) === "autoUpdater.ts"
                 ? { path: "logger", namespace: "smoke-logger" }
                 : undefined,
             );
@@ -192,6 +192,8 @@ try {
       delete env.APPIMAGE;
       // 所有文件只在独立 userData/cache 内下载；夹具替换安装执行端，不运行安装包。
       env.XDG_CACHE_HOME = resolve(root, "cache");
+      // 外置 electron-updater 按宿主系统选缓存，Windows 各场景也须独立验证下载。
+      if (process.platform === "win32") env.LOCALAPPDATA = env.XDG_CACHE_HOME;
       const electron = await _electron.launch({
         executablePath: require("electron"),
         args: [

@@ -6,5 +6,5 @@ export const dataImportModule = {
   id: "data-import",
   requires: ["shared"],
   provides: ["data-import"],
-  publicEntrypoints: ["index.ts", "contract.ts", "bootstrap.ts"],
+  publicEntrypoints: ["index.ts", "contract.ts", "bootstrap.ts", "profile.ts"],
 } as const;

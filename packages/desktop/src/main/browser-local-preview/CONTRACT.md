@@ -9,6 +9,8 @@
 - 启动入口一次安装；IPC 只接受宿主主 frame 对自己 browser guest 的导航。
 - 原生侧栏窗口的逻辑 owner 由 main 注入既有注册表解析器；缺省保持直接宿主判断，
   解析器不拥有导航状态、不改变 sender 主 frame 或 partition 校验。
+- 源文件还原 IPC（外部打开、设计写回用）只接受宿主主 frame；验签、路径段与文件身份校验与资源请求共用同一套规则，
+  只还原 HTML。改其中一处规则时两处一起改，特权动作不得改用页面地址解码。
 - shared 仅提供协议名、平台端口及展示 URL 解码；解码不具有授权语义。
 
 规格：[本地 HTML 预览](../../../../../docs/browser-use/local-html-preview.md)。

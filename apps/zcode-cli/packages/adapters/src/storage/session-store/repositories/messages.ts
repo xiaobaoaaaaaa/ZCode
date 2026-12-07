@@ -287,15 +287,16 @@ export function readMessageCommandIds(db: DatabaseSync, sessionID: SessionId) {
     .all(sessionID);
   const timeline = db
     .prepare(`
-    select distinct json_extract(p.data, '$.sourceCommandId') as id from part p
+    select json_extract(p.data, '$.sourceCommandId') as id, m.id as messageID from part p
     join message m on m.id = p.message_id and m.session_id = p.session_id
     where p.session_id = ? and json_extract(p.data, '$.type') = 'timeline'
       and json_type(p.data, '$.sourceCommandId') = 'text'
+    order by m.sequence is null, m.sequence, m.time_created, m.rowid, p.sequence is null, p.sequence, p.time_created, p.id
   `)
     .all(sessionID);
   return {
     transcript: transcript.map((row) => row.id as string).filter(Boolean),
-    timeline: timeline.map((row) => row.id as string).filter(Boolean),
+    timeline: [...new Map(timeline.filter((row) => row.id).map((row) => [row.id as string, row.messageID as MessageId] as const))],
   };
 }
 

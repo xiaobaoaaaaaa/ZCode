@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { app, ipcMain, shell } from "electron";
+import { app, dialog, ipcMain, shell } from "electron";
 import { writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
@@ -167,6 +167,14 @@ async function run() {
         autoUpdater.quitAndInstall = () => {
           installOrder.push("install");
         };
+        if (["deb", "rpm", "pacman"].includes(scenario.mode)) {
+          // 真实安装动作已替换；覆盖官方系统包提示的推迟与继续两个入口。
+          dialog.showMessageBox = async () => ({ response: 1 });
+          await assert.rejects(handlers.get("zcode:quit-and-install-update")(), /postponed/);
+          assert.deepEqual(installOrder, []);
+          assert.equal(getAutoUpdaterState().kind, "update-downloaded");
+          dialog.showMessageBox = async () => ({ response: 0 });
+        }
         await Promise.all([
           handlers.get("zcode:quit-and-install-update")(),
           handlers.get("zcode:quit-and-install-update")(),

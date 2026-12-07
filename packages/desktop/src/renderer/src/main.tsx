@@ -346,6 +346,7 @@ function initializeBusinessRoot(port: MessagePort): void {
     deviceSyncStateService: true,
     // 本版本 Host 未注册助手，省略代理后侧栏按现有能力判断隐藏入口。
     managedWorktreeService: true,
+    managedWorktreeInventoryService: true,
     // 扩展门面只在桌面本机 Host 注册（docs/plugins/extension-host.md）。
     extensionsService: true,
   });

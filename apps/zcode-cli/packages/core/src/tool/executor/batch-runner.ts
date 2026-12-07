@@ -30,16 +30,17 @@ export async function executeToolBatch(
   const maxConcurrency = options?.maxConcurrency ?? deps.maxConcurrency;
 
   if (toolCalls.length <= maxConcurrency) {
-    return Promise.all(toolCalls.map((tc) => executeOne(tc, options)));
+    return settleBatch(toolCalls.map((tc) => executeOne(tc, options)));
   }
 
   const results: ToolExecutionResult[] = [];
   for (let i = 0; i < toolCalls.length; i += maxConcurrency) {
     const batch = toolCalls.slice(i, i + maxConcurrency);
-    const batchResults = await Promise.all(
+    const batchResults = await settleBatch(
       batch.map((tc) =>
         executeOne(tc, {
           subscribeToUserGuide: options?.subscribeToUserGuide,
+          onFileMutation: options?.onFileMutation,
           pluginDiscoveryUi: options?.pluginDiscoveryUi,
           automationTurn: options?.automationTurn,
           automationId: options?.automationId,
@@ -88,6 +89,7 @@ export async function* executeToolSchedule(
         groupIndex === schedule.parallelGroups.length - 1
           ? options?.subscribeToUserGuide
           : undefined,
+      onFileMutation: options?.onFileMutation,
       pluginDiscoveryUi: options?.pluginDiscoveryUi,
       automationTurn: options?.automationTurn,
       automationId: options?.automationId,
@@ -171,4 +173,12 @@ export async function* executeToolSchedule(
   }
 
   return allResults;
+}
+
+async function settleBatch(calls: Promise<ToolExecutionResult>[]): Promise<ToolExecutionResult[]> {
+  // 单个工具事件保存失败不能让仍在写文件的 sibling 脱离本轮生命周期。
+  const settled = await Promise.allSettled(calls);
+  const failure = settled.find((result) => result.status === "rejected");
+  if (failure?.status === "rejected") throw failure.reason;
+  return settled.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
 }

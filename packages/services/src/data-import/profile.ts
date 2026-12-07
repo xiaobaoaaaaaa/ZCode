@@ -1,3 +1,4 @@
+import { homedir } from "node:os";
 import { ZCODE_DATA_DIR_NAME } from "@zcode/shared/env";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -51,4 +52,26 @@ function applyStorageEnvironment(baseDir: string, env: Record<string, string | u
   env.ZCODE_STORAGE_DIR = root;
   env.ZCODE_SESSION_DB_PATH = join(root, "cli", "db", "db.sqlite");
   env.ZCODE_LOG_DIR = join(root, "cli", "log");
+}
+
+/** 用户级 CLI/技能路径；完整导入切换此根，普通 dataBaseDir 迁移仍保持原语义。 */
+export function getZCodeUserRootDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(
+    env.ZCODE_PROFILE_BASE_DIR?.trim() ||
+      env.ZCODE_DESKTOP_HOME_DIR?.trim() ||
+      env.HOME?.trim() ||
+      env.USERPROFILE?.trim() ||
+      homedir(),
+    ZCODE_DATA_DIR_NAME,
+  );
+}
+
+export function resolveImportedZCodePath(path: string): string {
+  const prefix = ["~/.zcode", "~/.zcode-personal"].find(
+    (root) => path === root || path.startsWith(root + "/"),
+  );
+  if (prefix && (process.env.ZCODE_PROFILE_BASE_DIR || ZCODE_DATA_DIR_NAME !== ".zcode")) {
+    return join(getZCodeUserRootDir(), path.slice(prefix.length));
+  }
+  return path;
 }
