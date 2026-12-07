@@ -175,9 +175,14 @@ async function run() {
           assert.equal(getAutoUpdaterState().kind, "update-downloaded");
           dialog.showMessageBox = async () => ({ response: 0 });
         }
+        const install = handlers.get("zcode:quit-and-install-update");
+        const first = install();
+        // 官方 Windows IPC 会显式拒绝并发安装，首个命令仍然只执行一次。
         await Promise.all([
-          handlers.get("zcode:quit-and-install-update")(),
-          handlers.get("zcode:quit-and-install-update")(),
+          first,
+          scenario.mode === "nsis"
+            ? assert.rejects(install(), /verification is already in progress/)
+            : install(),
         ]);
         assert.deepEqual(installOrder, ["prepare", "install"]);
         assert.deepEqual(errors, []);
