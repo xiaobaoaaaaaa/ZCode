@@ -2684,7 +2684,7 @@ export class ProductProjection {
   /**
    * rewind/edit/retry 的 live 投影截断（editUserQuery/retryTurn 的
    * `row.removed(target 起)`）。RewindTriggered 带 targetMessageId → 反查 rowId →
-   * 从该行所属 turn 的首行（turnHeader）起整段移除，让 live 订阅者即时看到截断，
+   * 按目标裁剪：内联引导从消息行开始，整轮替换从 turnHeader 开始，
    * 后续 editRerun 新 turn 走既有事件路径追加。冷订阅/刷新的 truncated transcript
    * 由 transcript 合成 hydration 兜底重建。
    * messageId 反查不到（user 行暂无 messageId、或迟到）时返回空，不误删。
@@ -2733,9 +2733,34 @@ export class ProductProjection {
     if (targetRowId === null) return [];
     const targetRow = this.findRow(targetRowId);
     if (!targetRow) return [];
-    // 从该行所属 turn 的首行起移除（整段 turn 被 rewind/edit/retry 替换）。
+    // 引导插在当前轮内部。若把它的回退点提前到轮首，会连同已保留的问答和工具结果一起删除。
+    const guided = targetRow.kind === "userInput" && targetRow.guided === true;
     const turnHeaderRowId = this.turnHeaderRowIdByTurnId.get(targetRow.turnId) ?? targetRowId;
-    const fromRowId = Math.min(turnHeaderRowId, targetRowId);
+    const fromRowId = guided ? targetRowId : Math.min(turnHeaderRowId, targetRowId);
+    const deltas: ConversationDelta[] = [];
+    if (guided) {
+      const header = this.findRow(turnHeaderRowId);
+      if (header?.kind === "turnHeader" && header.workSegments) {
+        // 同批引导共享工作段；仅当被编辑的引导自身开启工作段时，才裁去该段。
+        const index = header.workSegments.findIndex(
+          (segment) =>
+            segment.triggerEntityId !== undefined && segment.triggerEntityId === targetRow.entityId,
+        );
+        if (index > 0) {
+          const workSegments = header.workSegments.slice(0, index);
+          const endedAt = header.workSegments[index]!.startedAt;
+          deltas.push({
+            op: "row.upserted",
+            row: {
+              ...header,
+              workSegments,
+              endedAt,
+              activeMs: Math.max(0, endedAt - header.startedAt),
+            },
+          });
+        }
+      }
+    }
     // 清理被移除行的 messageId/tool 索引，避免悬挂映射。
     for (const [rowId] of this.messageIdByRowId) {
       if (rowId >= fromRowId) this.messageIdByRowId.delete(rowId);
@@ -2755,7 +2780,7 @@ export class ProductProjection {
         this.hookRowIdByInvocationId.delete(hookInvocationId);
       }
     }
-    return [{ op: "row.removed", fromRowId }];
+    return [...deltas, { op: "row.removed", fromRowId }];
   }
 
   /** messageId → rowId 反查（messageIdByRowId 的逆向线性扫描；行数有界，无需额外索引）。 */

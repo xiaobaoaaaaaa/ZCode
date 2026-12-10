@@ -16,6 +16,7 @@ import {
   waitForUpstreamRequest,
   waitForUpstreamRequestContaining,
 } from "#e2e/helpers/conversation-session-network";
+import { editV4UserMessageContaining } from "#e2e/helpers/v4-message-actions";
 import { getQueueItems } from "#e2e/helpers/conversation-session-queue";
 import { waitForTaskStoreSnapshot } from "#e2e/helpers/conversation-session-store";
 import {
@@ -352,6 +353,15 @@ Message from coordinator:
     expect((await waitForGuideTimelineDomOrder(markers, expectedSequence)).sequence).toEqual(
       expectedSequence,
     );
+
+    const edited = `E2E_GUIDE_BATCH_EDITED_${runId}`;
+    await editV4UserMessageContaining(guideTwoMarker, edited);
+    await waitForV4AssistantMessageContaining("guide-batch-edited-ok");
+    const userRows = (await getV4Messages("user")).map((row) => row.text);
+    expect(userRows).toHaveLength(3);
+    expect(userRows[0]).toContain(baseMarker);
+    expect(userRows[1]).toContain(guideOneMarker);
+    expect(userRows[2]).toContain(edited);
   });
 
   it("guide 模式下 running 中发送引导消息，不得从 steer 队列和历史中消失", async function () {

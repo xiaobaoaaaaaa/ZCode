@@ -8609,7 +8609,7 @@ describe("config 种子（R-19）", () => {
 // ── 16-timeline-authority-plan P2：productTurn 切分 / goalVerify 身份与落位 ──
 
 describe("P2 productTurn 切分（S1/S3/S5）", () => {
-  const drainScenario = (delivery: "queue" | "guide") => {
+  const drainScenario = (delivery: "queue" | "guide", rewindGuide = false) => {
     const log = new EventLog();
     log.push(SessionEventType.SessionCreated, { mode: "default", contextWindow: 200_000 });
     log.push(
@@ -8707,6 +8707,14 @@ describe("P2 productTurn 切分（S1/S3/S5）", () => {
       { response: "", tokenCount: 0, toolCallCount: 0, duration: 9000, resultType: "success" },
       { turnId: "turn-1" },
     );
+    if (rewindGuide) {
+      log.push(SessionEventType.RewindTriggered, {
+        scope: "conversation",
+        targetMessageId: "msg-q2",
+        branchGeneration: 1,
+        branchCutAfterMessageId: "msg-a2",
+      });
+    }
     return runAll(log.events);
   };
 
@@ -8790,6 +8798,18 @@ describe("P2 productTurn 切分（S1/S3/S5）", () => {
     // 同一 promoted user transcript 在 live drain 与 cold TurnStarted 中使用同一 productTurnId。
     expect(coldUser?.turnId).toBe(drainedUser?.turnId);
     expect(snapshot.queue.items).toEqual([]);
+  });
+
+  it("编辑同轮引导时保留此前的问答和工作段", () => {
+    const { projection } = drainScenario("guide", true);
+    const rows = projection.getSnapshot().rows.window;
+    expect(
+      rows.flatMap((row) =>
+        row.kind === "userInput" || row.kind === "assistantText" ? [row.text] : [],
+      ),
+    ).toEqual(["问题一", "回答一"]);
+    expect(rows.find((row) => row.kind === "turnHeader")?.workSegments).toHaveLength(1);
+    expect(projection.resolveEditTargetByEntityId("msg-q2")).toBeNull();
   });
 
   it("P06：guide steer 内联不切轮，但 accepted guide 开启独立可恢复工时段", () => {

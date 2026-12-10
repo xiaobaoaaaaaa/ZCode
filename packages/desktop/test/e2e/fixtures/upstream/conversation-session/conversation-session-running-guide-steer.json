@@ -4,6 +4,24 @@
   "spec": "./test/e2e/conversation-session/execution/conversation-session-running-guide-steer.test.ts",
   "fixtures": [
     {
+      "id": "upstream-running-guide-follow-up",
+      "metadata": {
+        "kind": "common",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "冷恢复和编辑引导消息时，后台追问生成器返回空候选，避免无匹配请求重试阻塞会话。"
+      },
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": ["追问生成器", "E2E_", "GUIDE_"]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": "{\"candidates\":[]}"
+      }
+    },
+    {
       "id": "upstream-running-guide-timeline-restored",
       "description": "P06 cold restore and model capability switch preserve guide history.",
       "metadata": {
@@ -263,6 +281,43 @@
           "inputTokens": 200,
           "outputTokens": 16,
           "text": "guide-batch-final-assistant-ok"
+        }
+      }
+    },
+    {
+      "id": "upstream-running-guide-batch-edited",
+      "description": "M06f edited guide reruns with the retained prefix.",
+      "metadata": {
+        "kind": "main",
+        "timingPolicy": "fast-text",
+        "source": "synthetic",
+        "syntheticReason": "编辑第二条引导后，请求须保留原提问、工具结果与第一条引导。"
+      },
+      "maxMatches": 1,
+      "match": {
+        "method": "POST",
+        "pathIncludes": "/messages",
+        "bodyIncludes": [
+          "E2E_GUIDE_BATCH_BASE",
+          "E2E_GUIDE_BATCH_GUIDE_ONE",
+          "E2E_READONLY_TOOL_FILE_CONTENT",
+          "E2E_GUIDE_BATCH_EDITED"
+        ],
+        "bodyExcludes": [
+          "Generate a concise title",
+          "CRITICAL: Respond with TEXT ONLY",
+          "Verify whether the active session goal",
+          "E2E_GUIDE_BATCH_GUIDE_TWO",
+          "guide-batch-final-assistant-ok"
+        ]
+      },
+      "response": {
+        "statusCode": 200,
+        "text": {
+          "id": "guide-batch-edited",
+          "inputTokens": 200,
+          "outputTokens": 16,
+          "text": "guide-batch-edited-ok"
         }
       }
     },

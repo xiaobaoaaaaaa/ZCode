@@ -9,6 +9,13 @@
   "fileFixtures": [],
   "requests": [
     {
+      "id": "upstream-running-guide-follow-up",
+      "kind": "common",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "冷恢复和编辑引导消息时，后台追问生成器返回空候选，避免无匹配请求重试阻塞会话。"
+    },
+    {
       "id": "upstream-running-guide-timeline-restored",
       "kind": "main",
       "source": "synthetic",
@@ -63,6 +70,13 @@
       "timingPolicy": "fast-text",
       "source": "synthetic",
       "syntheticReason": "只在同一请求同时带两条 guide 与 Read 结果时返回最终回答；逐条 drain 不会命中。"
+    },
+    {
+      "id": "upstream-running-guide-batch-edited",
+      "kind": "main",
+      "timingPolicy": "fast-text",
+      "source": "synthetic",
+      "syntheticReason": "编辑第二条引导后，请求须保留原提问、工具结果与第一条引导。"
     },
     {
       "id": "upstream-running-guide-steer-base-slow-stream",
