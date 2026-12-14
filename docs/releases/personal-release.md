@@ -203,3 +203,13 @@ versionCode 递增至 5。本次授权含提交与推送发布分支（触发构
 从已发布的 `v4.0.0-personal.1` 创建修订版，Android versionCode 递增至 12。先核验五平台桌面包和签名 Android 包，再公开修订版并设为 Latest。将 `v4.0.0-personal.1` 标为已撤回的预发布，保留标签和校验记录，并从其 GitHub Release 指向替代版本。
 
 范围见[发布说明](4.0.0-personal.2.md)、[工作区助手规格](../workspace-assistant.md)与[Codex 订阅规格](../codex-subscription/spec.md)。
+
+## 4.2.0-personal.2：编辑引导消息保留历史
+
+用户于 2026-12-14 授权合入并发布。从已发布 `v4.2.0-personal.1` 创建发布分支，快进接收
+`a86999e3` 的修复：编辑同一轮中的引导消息时，只从该引导行开始裁剪，保留此前的问答、
+工具结果和共享工作段。行为与验收见 [编辑模式规格](../ui/composer-edit-mode.md)。
+
+沿用五平台桌面与签名 Android 联合发布。根版本为 `4.2.0-personal.2`，Android
+versionCode 递增至 18。全部构建、启动检查、Android 签名与远端资产核验通过后正式公开
+并设为 Latest；本次授权含提交、推送发布分支、构建、资产上传和最终公开。
