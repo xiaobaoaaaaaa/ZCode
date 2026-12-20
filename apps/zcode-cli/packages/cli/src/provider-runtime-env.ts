@@ -6,6 +6,7 @@ import {
   NodeZCodeBuiltinProviderConfigSource,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
   resolveZCodeBuiltinCachePaths,
+  resolveModelFeed,
   resolveZCodeBuiltinClientPlatform,
   ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
   ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
@@ -78,6 +79,7 @@ export async function prepareCliProviderRuntimeEnv(
   const platform = options.platform ?? resolveZCodeBuiltinClientPlatform();
   const zcodeEndpointOrigin = resolveRuntimeZCodeEndpointOrigin(options.env);
   const cachePaths = resolveZCodeBuiltinCachePaths({
+    modelFeed: resolveModelFeed(options.env),
     environmentConfigRoot: join(dataBaseDir, ".zcode", "v2"),
     platform,
     appVersion,

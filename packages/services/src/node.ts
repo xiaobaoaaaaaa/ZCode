@@ -74,6 +74,7 @@ import { join } from "node:path";
 import { prependPathEntries } from "#src/runtime-tools/runtimeToolResolver.js";
 import {
   createNodeProviderRuntimePathEnv,
+  resolveModelFeed,
   NodeModelSelectionConfigRepository,
   PERSONAL_PROVIDER_CONFIG_FILE_NAME,
 } from "@zcode/provider-node";
@@ -1650,9 +1651,11 @@ export function createLocalServices(options: {
   );
   const providerConfigLog = createServiceLogger("provider-config");
   const clientConfigPlatform = resolveClientConfigPlatform();
+  const modelFeed = resolveModelFeed(process.env);
   const providerConfigRuntime = createProviderConfigRuntime({
     zcodeBuiltinFilePath: options.zcodeBuiltinProviderConfigFilePath,
     zcodeBuiltinEnvironment: {
+      modelFeed,
       environmentConfigRoot: resolveAppConfigDir(),
       platform: clientConfigPlatform,
       appVersion: ZCODE_VERSION,
@@ -1664,6 +1667,7 @@ export function createLocalServices(options: {
       },
       fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
         fetchZCodeBuiltinRemoteRelease({
+          modelFeed,
           apiClient,
           resolveZcodeJwtToken: () => credentialService.load("zcodejwttoken"),
           endpointOrigin,

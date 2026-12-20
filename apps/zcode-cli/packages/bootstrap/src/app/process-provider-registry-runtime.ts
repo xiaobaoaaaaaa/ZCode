@@ -16,6 +16,7 @@ import {
   NodeProviderRegistryRuntime,
   resolveNodeProviderRuntimePaths,
   downloadZCodeBuiltinRelease,
+  resolveModelFeed,
   resolveZCodeBuiltinClientPlatform,
   ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV,
   type ZCodeBuiltinRefreshEvent,
@@ -59,6 +60,7 @@ export async function startProcessProviderRegistryRuntime(
   const bundledFile = options.standalone
     ? env[ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]?.trim()
     : undefined;
+  const modelFeed = resolveModelFeed(env);
   const runtime = new NodeProviderRegistryRuntime({
     ...paths,
     ...(bundledFile
@@ -73,6 +75,7 @@ export async function startProcessProviderRegistryRuntime(
             resolveEndpointKey: () => resolveRuntimeZCodeEndpointOrigin(env),
             fetchRelease: (endpointOrigin, signal, { reuseUrl }) =>
               downloadZCodeBuiltinRelease({
+                modelFeed,
                 endpointOrigin,
                 signal,
                 appVersion: ZCODE_VERSION,

@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { pathToFileURL } from "node:url";
@@ -54,6 +55,22 @@ export async function loadBuiltinProviderConfig({ root = repositoryRoot, env = p
       import.meta.url,
     );
     decodeZCodeBuiltinRelease(JSON.parse(content));
+    if (environment === "production" && env.ZCODE_PERSONAL_IDENTITY === "1") {
+      // 首次离线启动也应有五档。复用发布工具合并，并让复制资源和嵌入常量使用同一份字节。
+      const [{ buildRelease }, patch] = await Promise.all([
+        tsImport("./model-feed.mjs", import.meta.url),
+        readFile(resolve(root, "config/provider/model-feed.json"), "utf8"),
+      ]);
+      const merged = JSON.stringify(buildRelease(JSON.parse(content), JSON.parse(patch))) + "\n";
+      const digest = createHash("sha256").update(merged).digest("hex");
+      const directory = resolve(root, "dist/personal-model-feed");
+      const staged = resolve(directory, digest + ".json");
+      await mkdir(directory, { recursive: true });
+      const temp = staged + "." + randomUUID();
+      await writeFile(temp, merged, "utf8");
+      await rename(temp, staged);
+      return { environment, sourcePath: staged, content: merged };
+    }
     return { environment, sourcePath, content };
   } catch (error) {
     throw new Error(`Invalid Built-in Provider config (${environment}): ${sourcePath}`, {

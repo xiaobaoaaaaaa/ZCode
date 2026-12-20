@@ -3,6 +3,7 @@ import { access, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test from "node:test";
+import { loadCliDotenv } from "../src/env.js";
 import {
   ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
@@ -20,6 +21,23 @@ test.afterEach(async () => {
       .splice(0)
       .map((directory) => rm(directory, { force: true, recursive: true })),
   );
+});
+
+test("项目 .env 不能选择模型配置源或注入信任密钥", async () => {
+  const root = await temporaryDirectory();
+  await writeFile(
+    join(root, ".env"),
+    [
+      "ZCODE_MODEL_MANIFEST_URL=https://other.invalid/manifest.json",
+      "zcode_model_public_key=other",
+      "ZCODE_MODEL_SIGNING_KEY=other",
+      "ORDINARY_SETTING=project",
+    ].join("\n"),
+  );
+  const env = { ZCODE_MODEL_PUBLIC_KEY: "trusted" };
+  const result = loadCliDotenv({ cwd: root, env });
+  assert.deepEqual(result.keys, ["ORDINARY_SETTING"]);
+  assert.deepEqual(env, { ZCODE_MODEL_PUBLIC_KEY: "trusted", ORDINARY_SETTING: "project" });
 });
 
 test("preserves explicitly injected provider runtime paths", async () => {
@@ -62,6 +80,25 @@ test("resolves the development ZCode Built-in Config and shared Personal Config"
     join(root, "home/.zcode/v2/provider_config.json"),
   );
   const activeFilePath = prepared[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
+  const channel = async (name: string, key: string) => {
+    const result = await prepareCliProviderRuntimeEnv({
+      argv: ["tui"],
+      dataBaseDir: join(root, "home"),
+      entrypoint,
+      appVersion: "test-version",
+      platform: "test-platform",
+      env: {
+        ZCODE_MODEL_MANIFEST_URL: `https://models.example.org/${name}/manifest.json`,
+        ZCODE_MODEL_PUBLIC_KEY: key,
+      },
+    });
+    return result[ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV];
+  };
+  const first = await channel("a", "key1");
+  assert.notEqual(first, activeFilePath);
+  assert.notEqual(first, await channel("b", "key1"));
+  assert.notEqual(first, await channel("a", "key2"));
+  assert.equal(first, await channel("a", "key1"));
 
   const loginPrepared = await prepareCliProviderRuntimeEnv({
     argv: ["login"],

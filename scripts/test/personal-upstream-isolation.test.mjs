@@ -51,7 +51,16 @@ for (const flavor of ["personal", "production"]) {
           import { getAgentUserInstructionsFilePath, getZCodeUserRootDir } from './packages/services/src/paths.ts';
           import { createCommandDataSyncMethods } from './packages/services/src/data-sync/commandDataSync.ts';
           import { createHookDataSyncMethods } from './packages/services/src/data-sync/hookDataSync.ts';
+          import { resolveModelFeed } from './packages/provider-node/src/index.ts';
+          import { createPublicKey } from 'node:crypto';
           (async () => {
+            const feed = resolveModelFeed({});
+            if ('${flavor}' === 'personal') {
+              assert.equal(feed.manifestUrl, 'https://xiaobaoaaaaaa.github.io/zcode-models/manifest.json');
+              assert.equal(createPublicKey({type:'spki',format:'der',key:Buffer.from(feed.publicKey,'base64')}).asymmetricKeyType, 'ed25519');
+            } else assert.equal(feed,undefined);
+            assert.equal(resolveModelFeed({ZCODE_MODEL_MANIFEST_URL:'official'}),undefined);
+            assert.deepEqual(resolveModelFeed({ZCODE_MODEL_MANIFEST_URL:'https://example.org/config',ZCODE_MODEL_PUBLIC_KEY:'other'}),{ manifestUrl:'https://example.org/config',publicKey:'other' });
             const expected = join(process.env.ZCODE_PROFILE_BASE_DIR, '${dataDir}');
             assert.equal(getZCodeUserRootDir(), expected);
             assert.equal(getAgentUserInstructionsFilePath(), join(expected, 'AGENTS.md'));

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse, resolve } from "node:path";
-import { config as loadDotenv } from "dotenv";
+import { config as loadDotenv, populate } from "dotenv";
 import {
   ZCODE_RUNTIME_ENV_KEY,
   buildZCodeToolEnvPassthroughEnv,
@@ -101,7 +101,7 @@ export const loadCliDotenv = (options: LoadCliDotenvOptions = {}): DotenvLoadRes
   const result = loadDotenv({
     override: false,
     path: dotenvPath,
-    processEnv: env,
+    processEnv: {},
     quiet: true,
   });
 
@@ -114,8 +114,14 @@ export const loadCliDotenv = (options: LoadCliDotenvOptions = {}): DotenvLoadRes
     };
   }
 
+  // 项目 .env 在 CLI 已选择缓存目录后才读取，不能让它注入另一套下载地址和验签公钥。
+  const values = result.parsed ?? {};
+  for (const key of Object.keys(values)) {
+    if (/^ZCODE_MODEL_(MANIFEST_URL|PUBLIC_KEY|SIGNING_KEY)$/i.test(key)) delete values[key];
+  }
+  populate(env, values, { override: false });
   return {
-    keys: Object.keys(result.parsed ?? {}),
+    keys: Object.keys(values),
     loaded: true,
     path: dotenvPath,
   };

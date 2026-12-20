@@ -1,10 +1,90 @@
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
 import {
   resolveClientConfigRefreshIntervalMs,
   resolveOptionalZCodeAuthorization,
+  ZCODE_ENV,
+  ZCODE_PRODUCT_FLAVOR,
   type ZCodeJwtTokenResolver,
 } from "@zcode/shared";
 import { decodeZCodeBuiltinRelease, type ZCodeBuiltinRelease } from "./zcode-builtin-release.js";
+
+const MAX_RELEASE_BYTES = 10_000_000;
+
+export interface ModelFeed {
+  readonly manifestUrl: string;
+  readonly publicKey: string;
+}
+
+/** 部分配置也走独立源，下载时拒绝，避免误用另一来源的缓存或凭据。 */
+export function resolveModelFeed(
+  env: Readonly<Record<string, string | undefined>>,
+): ModelFeed | undefined {
+  const manifestUrl = env.ZCODE_MODEL_MANIFEST_URL?.trim() ?? "";
+  const publicKey = env.ZCODE_MODEL_PUBLIC_KEY?.trim() ?? "";
+  if (manifestUrl === "official" && !publicKey) return undefined;
+  if (manifestUrl || publicKey) return { manifestUrl, publicKey };
+  // 只信任安装包固定的公钥，清单自身不能指定验签密钥。原版和测试构建保留原控制面。
+  if (ZCODE_PRODUCT_FLAVOR !== "personal" || ZCODE_ENV !== "production") return undefined;
+  return {
+    manifestUrl: "https://xiaobaoaaaaaa.github.io/zcode-models/manifest.json",
+    publicKey: "MCowBQYDK2VwAyEAWQuxRb7JWhXcl5Q5vNeIY/uKDd3XWldY7c+rculFTC0=",
+  };
+}
+
+const manifestSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    revision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    signature: z.string().base64().length(88),
+  })
+  .strict();
+
+export function modelFeedSigningInput(revision: number, sha256: string): Buffer {
+  return Buffer.from(`ZCode-Model-Feed-v1\n${revision}\n${sha256}`);
+}
+
+async function downloadSignedRelease(
+  feed: ModelFeed,
+  readBytes: (url: URL, limit: number) => Promise<Buffer>,
+  reuseUrl?: string,
+): Promise<ZCodeBuiltinDownloadResult> {
+  const url = new URL(feed.manifestUrl);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+    throw new DownloadBoundaryError("invalid manifest URL");
+  }
+  const key = createPublicKey({
+    key: Buffer.from(feed.publicKey, "base64"),
+    type: "spki",
+    format: "der",
+  });
+  if (
+    key.asymmetricKeyType !== "ed25519" ||
+    key.export({ type: "spki", format: "der" }).toString("base64") !== feed.publicKey
+  ) {
+    throw new DownloadBoundaryError("invalid public key");
+  }
+  const manifest = manifestSchema.parse(JSON.parse((await readBytes(url, 4096)).toString("utf8")));
+  const { revision, sha256, signature } = manifest;
+  if (
+    !verify(null, modelFeedSigningInput(revision, sha256), key, Buffer.from(signature, "base64"))
+  ) {
+    throw new DownloadBoundaryError("invalid signature");
+  }
+  // 文件名只能由已签名的版本产生，清单无权将下载指向其他站点。
+  const releaseUrl = new URL(`releases/${revision}.json`, url);
+  const refreshIntervalMs = 15 * 60_000;
+  if (releaseUrl.href === reuseUrl)
+    return { kind: "not-modified", url: reuseUrl, refreshIntervalMs };
+  const bytes = await readBytes(releaseUrl, MAX_RELEASE_BYTES);
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+    throw new DownloadBoundaryError("invalid digest");
+  }
+  const release = decodeZCodeBuiltinRelease(JSON.parse(bytes.toString("utf8")));
+  if (release.revision !== revision) throw new DownloadBoundaryError("inconsistent revision");
+  return { kind: "release", release, url: releaseUrl.href, refreshIntervalMs };
+}
 
 const clientConfigSchema = z
   .object({
@@ -34,6 +114,7 @@ const clientConfigSchema = z
   .passthrough();
 
 export interface ZCodeBuiltinDownloadOptions {
+  readonly modelFeed?: ModelFeed;
   readonly endpointOrigin: string;
   readonly appVersion: string;
   readonly platform: string;
@@ -71,6 +152,10 @@ export async function downloadZCodeBuiltinRelease(
     : controller.signal;
   let stage = "client-config";
   try {
+    if (options.modelFeed) {
+      stage = "model-feed";
+      return await downloadSignedRelease(options.modelFeed, readBytes, options.reuseUrl);
+    }
     const url = new URL("/api/v1/client/configs", options.endpointOrigin);
     url.searchParams.set("app_version", options.appVersion);
     url.searchParams.set("platform", options.platform);
@@ -103,6 +188,15 @@ export async function downloadZCodeBuiltinRelease(
   }
 
   async function readJson(url: URL, authorization?: string | null): Promise<unknown> {
+    const bytes = await readBytes(url, MAX_RELEASE_BYTES, authorization);
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  async function readBytes(
+    url: URL,
+    limit: number,
+    authorization?: string | null,
+  ): Promise<Buffer> {
     signal.throwIfAborted();
     // 只有第一跳配置请求接收可选登录头；CDN 调用不传入，避免向资源源站泄露 JWT。
     const response = await abortable(
@@ -129,20 +223,18 @@ export async function downloadZCodeBuiltinRelease(
     }
     const reader = response.body?.getReader();
     if (!reader) throw new DownloadBoundaryError("empty body");
-    const decoder = new TextDecoder();
-    const chunks: string[] = [];
+    const chunks: Uint8Array[] = [];
     let bytes = 0;
     try {
       for (;;) {
         const part = await abortable(reader.read(), signal);
         if (part.done) break;
         bytes += part.value.byteLength;
-        if (bytes > 10_000_000) throw new DownloadBoundaryError("body limit exceeded");
-        chunks.push(decoder.decode(part.value, { stream: true }));
+        if (bytes > limit) throw new DownloadBoundaryError("body limit exceeded");
+        chunks.push(part.value);
       }
-      chunks.push(decoder.decode());
       signal.throwIfAborted();
-      return JSON.parse(chunks.join("")) as unknown;
+      return Buffer.concat(chunks, bytes);
     } catch (error) {
       // cancel 不得成为新的无期限等待；释放 reader 后底层请求仍由同一 signal 取消。
       void reader.cancel().catch(() => {});

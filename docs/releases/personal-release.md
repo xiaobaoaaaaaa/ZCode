@@ -1,5 +1,12 @@
 # 个人版桌面发布
 
+## 4.2.0-personal.3 模型配置独立更新
+
+从已发布的 `v4.2.0-personal.2` 创建发布分支，Android versionCode 递增至 19。
+个人版生产客户端内置签名源的地址、公钥与离线基线。模型配置单独上线，见
+[发布合同](../builtin-provider-maintenance/model-feed.md)。五个桌面目标和签名 Android 包均通过
+构建、启动与聚合检查后，核验远端草稿资产、摘要和提交，再正式公开并设为 Latest。
+
 个人版从上一已发布版本的 tag 创建 `release/<version>` 分支，版本格式为
 `<上游版本>-personal.<序号>`。`main` 继续作为官方基线，不承载发布流程。
 

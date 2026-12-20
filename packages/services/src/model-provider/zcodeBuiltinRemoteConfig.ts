@@ -1,7 +1,12 @@
-import { downloadZCodeBuiltinRelease, type ZCodeBuiltinDownloadResult } from "@zcode/provider-node";
+import {
+  downloadZCodeBuiltinRelease,
+  type ModelFeed,
+  type ZCodeBuiltinDownloadResult,
+} from "@zcode/provider-node";
 import type { ApiClient, ZCodeJwtTokenResolver } from "@zcode/shared";
 
 export interface FetchZCodeBuiltinRemoteReleaseOptions {
+  readonly modelFeed?: ModelFeed;
   readonly apiClient: ApiClient;
   readonly endpointOrigin: string;
   readonly appVersion: string;
@@ -16,12 +21,17 @@ export async function fetchZCodeBuiltinRemoteRelease(
   options: FetchZCodeBuiltinRemoteReleaseOptions,
 ): Promise<ZCodeBuiltinDownloadResult> {
   return downloadZCodeBuiltinRelease({
+    modelFeed: options.modelFeed,
     endpointOrigin: options.endpointOrigin,
     appVersion: options.appVersion,
     platform: options.platform,
     signal: options.signal,
     resolveZcodeJwtToken: options.resolveZcodeJwtToken,
-    request: (url, init) => options.apiClient.request(url, init),
+    request: (url, init) =>
+      options.apiClient.request(
+        url,
+        options.modelFeed ? { ...init, authFailurePolicy: "caller-handled" } : init,
+      ),
     ...(options.reuseUrl ? { reuseUrl: options.reuseUrl } : {}),
   });
 }

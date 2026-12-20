@@ -3,6 +3,7 @@ import {
   normalizeZCodeBuiltinEndpointOrigin,
   resolveZCodeBuiltinCachePaths,
 } from "./zcode-builtin-cache-paths.js";
+import type { ModelFeed } from "./zcode-builtin-download.js";
 import { NodeZCodeBuiltinProviderConfigSource } from "./zcode-builtin-provider-config-source.js";
 import {
   ZCodeBuiltinRemoteSynchronizer,
@@ -11,6 +12,7 @@ import {
 } from "./zcode-builtin-remote-synchronizer.js";
 
 export interface EndpointScopedZCodeBuiltinSourceOptions {
+  readonly modelFeed?: ModelFeed;
   readonly bundledFilePath: string;
   readonly environmentConfigRoot: string;
   readonly platform: string;
@@ -82,6 +84,7 @@ export class EndpointScopedZCodeBuiltinSource implements ProviderSource<Provider
       platform: this.#options.platform,
       appVersion: this.#options.appVersion,
       zcodeEndpointOrigin: endpointOrigin,
+      modelFeed: this.#options.modelFeed,
     });
     if (this.#current?.activeFilePath === paths.activeFilePath) return this.#current;
 

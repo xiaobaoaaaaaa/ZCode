@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import {
   ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV,
   ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV,
   downloadZCodeBuiltinRelease,
+  resolveModelFeed,
   type ZCodeBuiltinRefreshEvent,
 } from "@zcode/provider-node";
 import { createSharedZCodeCredentialStore } from "@zcode/adapters/auth";
@@ -111,6 +113,140 @@ async function readControl(file: string): Promise<Record<string, unknown>> {
 }
 
 describe("Built-in 远端刷新节奏", () => {
+  it(
+    "独立 CLI 按签名清单刷新，篡改和回退均保留上次生效的配置",
+    async () => {
+      const remote = await createRemote();
+      const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+      const manifestUrl = "https://models.example.org/personal/manifest.json";
+      const env = {
+        [ZCODE_BUILTIN_PROVIDER_CONFIG_FILE_ENV]: remote.active,
+        [ZCODE_PERSONAL_PROVIDER_CONFIG_FILE_ENV]: join(remote.root, "personal.json"),
+        [ZCODE_BUILTIN_PROVIDER_BUNDLED_CONFIG_FILE_ENV]: remote.bundled,
+        ZCODE_MODEL_MANIFEST_URL: manifestUrl,
+        ZCODE_MODEL_PUBLIC_KEY: publicKey
+          .export({ format: "der", type: "spki" })
+          .toString("base64"),
+      };
+      const release = JSON.parse(await readFile(remote.bundled, "utf8"));
+      const revision = release.revision + 3;
+      const content = JSON.stringify({ ...release, revision });
+      function signed(body: string, version: number) {
+        const sha256 = createHash("sha256").update(body).digest("hex");
+        const signature = sign(
+          null,
+          Buffer.from(`ZCode-Model-Feed-v1\n${version}\n${sha256}`),
+          privateKey,
+        );
+        return {
+          schemaVersion: 1,
+          revision: version,
+          sha256,
+          signature: signature.toString("base64"),
+        };
+      }
+      let manifest = signed(content, revision);
+      let body = content;
+      const urls: string[] = [];
+      const request: typeof fetch = async (url, init) => {
+        expect(init?.credentials).toBe("omit");
+        expect(init?.redirect).toBe("error");
+        expect(new Headers(init?.headers).has("authorization")).toBe(false);
+        urls.push(String(url));
+        return String(url) === manifestUrl ? Response.json(manifest) : new Response(body);
+      };
+      const events: ZCodeBuiltinRefreshEvent[] = [];
+      const runtime = await startProcessProviderRegistryRuntime(env, {
+        standalone: {
+          request,
+          credentialStore: createSharedZCodeCredentialStore({
+            env: { ZCODE_DATA_BASE_DIR: remote.root },
+          }),
+          legacyCliUserConfigFilePath: join(remote.root, "absent.json"),
+          onBuiltinRefreshResult: (event) => events.push(event),
+        },
+      });
+      try {
+        await vi.waitFor(() => expect(events[0]?.result).toBe("updated"));
+        expect(urls).toEqual([
+          manifestUrl,
+          `https://models.example.org/personal/releases/${revision}.json`,
+        ]);
+        expect((await readControl(remote.active)).revision).toBe(revision);
+        const control = await readControl(remote.controlFile);
+        expect(Number(control.nextEligibleAt) - Number(control.releaseDownloadedAt)).toBe(
+          15 * MINUTE_MS,
+        );
+      } finally {
+        runtime.dispose();
+      }
+      const source = new NodeZCodeBuiltinProviderConfigSource({
+        bundledFilePath: remote.bundled,
+        activeFilePath: remote.active,
+        watch: false,
+      });
+      const resolveZcodeJwtToken = vi.fn(async () => "unused");
+      const download = (modelFeed = resolveModelFeed(env), reuseUrl?: string) =>
+        downloadZCodeBuiltinRelease({
+          modelFeed,
+          request,
+          endpointOrigin: ENDPOINT,
+          appVersion: "test",
+          platform: "test",
+          resolveZcodeJwtToken,
+          reuseUrl,
+        });
+      const sync = new ZCodeBuiltinRemoteSynchronizer({
+        source,
+        controlFilePath: remote.controlFile,
+        resolveEndpointKey: () => ENDPOINT,
+        fetchRelease: () => download(),
+      });
+      const force = () => sync.refresh({ force: true });
+      try {
+        const valid = resolveModelFeed(env)!;
+        expect((await download(valid, urls[1])).kind).toBe("not-modified");
+        expect(urls).toHaveLength(3);
+        for (const manifestUrl of [
+          "http://invalid.example.org/a",
+          "https://a.test/x?k=v",
+          "https://a:b@a.test/x",
+        ]) {
+          await expect(download({ ...valid, manifestUrl })).rejects.toThrow();
+        }
+        await expect(
+          download(resolveModelFeed({ ZCODE_MODEL_MANIFEST_URL: manifestUrl })),
+        ).rejects.toThrow();
+        expect(urls).toHaveLength(3);
+        const wrong = generateKeyPairSync("ed25519").publicKey.export({
+          format: "der",
+          type: "spki",
+        });
+        await expect(download({ ...valid, publicKey: wrong.toString("base64") })).rejects.toThrow(
+          /signature/,
+        );
+        manifest.revision++;
+        await expect(force()).rejects.toThrow(/signature/);
+        expect(urls).toHaveLength(5);
+        manifest = signed(content, revision);
+        body += " ";
+        await expect(force()).rejects.toThrow(/digest/);
+        body = content;
+        manifest = signed(content, revision + 1);
+        await expect(force()).rejects.toThrow(/revision/);
+        body = JSON.stringify(release);
+        manifest = signed(body, release.revision);
+        expect(await force()).toBe("stale");
+        expect((await readControl(remote.active)).revision).toBe(revision);
+        expect(resolveZcodeJwtToken).not.toHaveBeenCalled();
+      } finally {
+        sync.dispose();
+        source.dispose();
+      }
+    },
+    CASE_TIMEOUT_MS,
+  );
+
   async function createSynchronizer(remote: Awaited<ReturnType<typeof createRemote>>) {
     const clock = { now: 1_800_000_000_000 };
     const source = new NodeZCodeBuiltinProviderConfigSource({

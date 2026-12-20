@@ -1,0 +1,23 @@
+{
+  "revision": 54,
+  "members": { "openai": ["gpt-6.3-astra"] },
+  "modelApiRules": [
+    {
+      "modelMatch": "(?:.*/)?gpt-6[.]3-astra",
+      "apiTypeMatch": "openai-responses",
+      "config": {
+        "properties": {
+          "contextWindow": 1050000,
+          "inputFormat": { "supportsImage": true },
+          "supportsJsonSchemaOutput": true
+        },
+        "optionSpecs": {
+          "reasoningLevel": {
+            "values": ["low", "medium", "high", "xhigh", "max"],
+            "map": "{'reasoning': {'effort': reasoningLevel}}"
+          }
+        }
+      }
+    }
+  ]
+}

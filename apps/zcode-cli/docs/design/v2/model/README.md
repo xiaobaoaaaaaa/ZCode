@@ -1,5 +1,13 @@
 # ZCode CLI Model 设计 v2
 
+## Personal 签名模型源
+
+Host 和独立 CLI 仅从启动环境读取 `ZCODE_MODEL_MANIFEST_URL` 与 `ZCODE_MODEL_PUBLIC_KEY`，
+成对设置覆盖编译默认值。仅 URL 为 `official` 时使用原控制面；不完整或验签失败时保留当前可用配置。
+项目 .env 不得改变此信任来源，`ZCODE_MODEL_SIGNING_KEY` 仅供仓库外的发布进程使用。
+托管 Worker 沿用 Host 物化结果。配置隔离、断网和降级测试见
+[独立模型源合同](../../../../../../docs/builtin-provider-maintenance/model-feed.md)。
+
 > **历史设计说明（2026-08-24）**：本文记录 Provider Refactor 之前的模型层设计，文中的
 > mutable AI SDK Registry、Model Catalog、`models.dev`、按 modelId 推导能力/思考档位和
 > `providerOptionsByLevel` Runtime 投影均已退役，不再是当前实现契约。当前权威设计见

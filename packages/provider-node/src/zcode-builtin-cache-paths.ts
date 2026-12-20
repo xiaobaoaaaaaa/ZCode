@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import type { ModelFeed } from "./zcode-builtin-download.js";
 
 export function resolveZCodeBuiltinClientPlatform(): string {
   const target = process.platform === "win32" ? "windows" : process.platform;
@@ -9,6 +10,7 @@ export function resolveZCodeBuiltinClientPlatform(): string {
 }
 
 export interface ZCodeBuiltinCachePathOptions {
+  readonly modelFeed?: ModelFeed;
   readonly environmentConfigRoot: string;
   readonly platform: string;
   readonly appVersion: string;
@@ -26,7 +28,7 @@ export function resolveZCodeBuiltinCachePaths(
 ): ZCodeBuiltinCachePaths {
   const platform = normalizeSegment(options.platform, "platform");
   const appVersion = normalizeSegment(options.appVersion, "appVersion");
-  const endpointKey = createZCodeBuiltinEndpointKey(options.zcodeEndpointOrigin);
+  const endpointKey = createZCodeBuiltinEndpointKey(options.zcodeEndpointOrigin, options.modelFeed);
   const directory = join(
     options.environmentConfigRoot,
     "runtime",
@@ -42,9 +44,16 @@ export function resolveZCodeBuiltinCachePaths(
 }
 
 /** 将 ZCode 控制面 Origin 规范化后映射为安全、稳定且碰撞风险可忽略的缓存路径段。 */
-export function createZCodeBuiltinEndpointKey(zcodeEndpointOrigin: string): string {
+export function createZCodeBuiltinEndpointKey(
+  zcodeEndpointOrigin: string,
+  modelFeed?: ModelFeed,
+): string {
   const normalized = normalizeZCodeBuiltinEndpointOrigin(zcodeEndpointOrigin);
-  const digest = createHash("sha256").update(normalized).digest("hex").slice(0, 32);
+  // 同一站点的不同路径或换钥后的来源不能复用旧 Active、租约和版本水位。
+  const identity = modelFeed
+    ? JSON.stringify([normalized, modelFeed.manifestUrl, modelFeed.publicKey])
+    : normalized;
+  const digest = createHash("sha256").update(identity).digest("hex").slice(0, 32);
   return `endpoint-${digest}`;
 }
 
