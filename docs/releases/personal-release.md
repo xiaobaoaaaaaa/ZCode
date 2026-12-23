@@ -1,5 +1,13 @@
 # 个人版桌面发布
 
+## 4.2.0-personal.4：辅助对话浮窗与 GPT 推理回放修复
+
+从已发布的 `v4.2.0-personal.3` 创建发布分支，快进接收 `ef692741` 辅助对话全视图浮窗修复和
+`77f3c1bb` OpenAI Responses 文字 phase 回放修复。交互规则见 [全视图规格](../ui/side-pane-full-view.md)，
+推理前缀实测及流式、非流式与冷恢复验收见 [Responses 回放规格](../openai-responses-tool-continuation-boundary.md)。
+根版本递增至 `4.2.0-personal.4`，Android versionCode 为 20。用户已授权联合发布，沿用五平台桌面、
+签名 Android 构建及草稿资产核验流程。全部通过后正式公开并设为 Latest。
+
 ## 4.2.0-personal.3 模型配置独立更新
 
 从已发布的 `v4.2.0-personal.2` 创建发布分支，Android versionCode 递增至 19。
