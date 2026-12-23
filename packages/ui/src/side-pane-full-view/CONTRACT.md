@@ -5,7 +5,8 @@ Side Pane 完整视图：面板占满窗口，对话成为第一个 tab，并在
 不变量：
 
 - 唯一状态 owner 是 `useSidePaneFullView`，记录按 workspace + 对话 owner 存在 `taskSidePaneMemory`；侧栏、WorkspaceHeader、浮窗显隐都只读派生，不回写原有状态。
-- 对话区只有一个 `SessionPane` 实例；宿主只改变定位方式，不移动 DOM、不重新挂载，草稿与附件因此只有一份。
+- 对话区只有一个 `SessionPane` 实例；宿主只改变定位和显隐，不移动 DOM、不重新挂载，草稿与附件因此只有一份。
+- 激活辅助对话时，壳层从当前作用域的活跃标签派生浮窗隐藏；宿主只隐藏并禁止交互，不写入浮窗形态，不改变主会话订阅。
 - 不覆盖 react-resizable-panels 管理的 panel flex：库以各 panel 的 `offsetWidth` 之和作为 group 尺寸，压成 0 会让 resize 得到 NaN。完整视图通过面板外框 `absolute inset-0` 铺满 Group。
 - controller 对象引用只在状态变化时更新，它会进入 memo 的 WorkspaceShellLayout。
 

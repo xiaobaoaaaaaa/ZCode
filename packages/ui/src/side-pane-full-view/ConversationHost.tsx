@@ -103,6 +103,7 @@ function readSlotRect(slot: HTMLElement): FloatingRect {
 export function SidePaneFullViewConversationHost({
   mode,
   floating,
+  floatingHidden = false,
   anchor,
   slotElement,
   onFloatingChange,
@@ -112,6 +113,7 @@ export function SidePaneFullViewConversationHost({
 }: {
   mode: SidePaneFullViewHostMode;
   floating: SidePaneFullViewFloating;
+  floatingHidden?: boolean;
   anchor: FloatingAnchor;
   slotElement: HTMLElement | null;
   onFloatingChange: (floating: SidePaneFullViewFloating) => void;
@@ -122,6 +124,8 @@ export function SidePaneFullViewConversationHost({
   const { intl } = useZCodeIntl();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const isFloating = mode === "floating";
+  const isHidden = isFloating && floatingHidden;
+  const isFloatingVisible = isFloating && !isHidden;
   const isMinimized = isFloating && floating === "minimized";
   const isExpanded = isFloating && floating === "expanded";
   const [status, setStatus] = useState<
@@ -139,7 +143,7 @@ export function SidePaneFullViewConversationHost({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const headerVisible =
-    isFloating && !isMinimized && (isExpanded || focusWithin || menuOpen || dragging);
+    isFloatingVisible && !isMinimized && (isExpanded || focusWithin || menuOpen || dragging);
   const dockHeightRef = useRef(0);
   const dragRef = useRef<DragSession | null>(null);
   const dragPositionRef = useRef<FloatingPosition | null>(null);
@@ -382,6 +386,14 @@ export function SidePaneFullViewConversationHost({
     applyGeometryRef.current();
   }, []);
 
+  useLayoutEffect(() => {
+    if (!isHidden) return;
+    // 激活辅助对话可能发生在菜单或拖拽期间，不把这些临时交互带回下一个面板。
+    setFocusWithin(false);
+    setMenuOpen(false);
+    cancelDrag();
+  }, [cancelDrag, isHidden]);
+
   const handleToggleExpanded = useCallback(() => {
     onFloatingChange(isExpanded ? "collapsed" : "expanded");
   }, [isExpanded, onFloatingChange]);
@@ -424,9 +436,12 @@ export function SidePaneFullViewConversationHost({
       data-header-visible={headerVisible ? "true" : "false"}
       data-dragging={dragging ? "true" : undefined}
       data-running={status.running ? "true" : "false"}
-      onFocusCapture={isFloating ? handleFocusCapture : undefined}
-      onBlurCapture={isFloating ? handleBlurCapture : undefined}
+      inert={isHidden ? true : undefined}
+      onFocusCapture={isFloatingVisible ? handleFocusCapture : undefined}
+      onBlurCapture={isFloatingVisible ? handleBlurCapture : undefined}
       className={cn(
+        // 保持主编辑器挂载及尺寸，辅助对话激活时只移除浮窗绘制和交互。
+        isHidden && "invisible pointer-events-none",
         mode === "normal" && "relative h-full w-full",
         mode === "conversation" && "fixed z-30 flex flex-col",
         isFloating &&
@@ -434,7 +449,7 @@ export function SidePaneFullViewConversationHost({
       )}
     >
       <ConversationPanePresentationContext.Provider value={presentationValue}>
-        {answer ? (
+        {isFloatingVisible && answer ? (
           // 回答气泡：只显示回答正文前两行，不显示图标与标题；顶部吸附位置时放在浮窗下方。
           <div
             data-testid={TID_SIDE_PANE_FULL_VIEW_ANSWER_BUBBLE}
@@ -466,7 +481,7 @@ export function SidePaneFullViewConversationHost({
             </Button>
           </div>
         ) : null}
-        {isFloating && !isMinimized ? (
+        {isFloatingVisible && !isMinimized ? (
           // 抽屉层：在输入框后面，聚焦时随浮窗变高从输入框后面向上滑出；展开时铺满整个浮窗。
           <div
             data-testid={TID_SIDE_PANE_FULL_VIEW_DRAWER}
@@ -562,7 +577,7 @@ export function SidePaneFullViewConversationHost({
             ) : null}
           </div>
         ) : null}
-        {isMinimized ? (
+        {isFloatingVisible && isMinimized ? (
           <button
             type="button"
             data-testid={TID_SIDE_PANE_FULL_VIEW_BUBBLE}

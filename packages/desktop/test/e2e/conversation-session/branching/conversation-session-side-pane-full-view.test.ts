@@ -13,7 +13,9 @@ import {
   TID_SIDE_PANE_TOGGLE,
   TID_V4_COMPOSER_INPUT,
   TID_V4_COMPOSER_SEND,
+  TID_V4_SESSION_PANE,
   TID_WORKSPACE_HEADER,
+  testId,
 } from "@zcode/shared/test-ids";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import {
@@ -28,7 +30,9 @@ import {
 // spec：docs/ui/side-pane-full-view.md；用例：docs/testing/side-pane-tabs-e2e-case-catalog.md（SPFV-007/008）
 const SIDE_FRAME = '[data-workspace-side-frame="true"]';
 const HOST = `[data-testid="${TID_SIDE_PANE_FULL_VIEW_HOST}"]`;
-const FLOATING_INPUT = `${HOST}[data-side-pane-full-view-host="floating"] [data-testid="${TID_V4_COMPOSER_INPUT}"]`;
+const COMPOSER = `[data-testid="${TID_V4_COMPOSER_INPUT}"]`;
+const MAIN_INPUT = `${HOST} ${COMPOSER}`;
+const FLOATING_INPUT = `${HOST}[data-side-pane-full-view-host="floating"] ${COMPOSER}`;
 const STATUS_ROW = `${HOST} [data-testid="composer-status-row"]`;
 const TODO = `${HOST} [data-status-capsule="todo"]`;
 const TAB = "[data-side-pane-tab-id]";
@@ -138,6 +142,7 @@ describe("Side Pane 完整视图浮窗（SPFV provider）", () => {
     await $(TAB).click();
     await waitForHostMode("floating");
     expect(await $(STATUS_ROW).isExisting()).toBe(false);
+    await verifyAuxiliaryFullView(sessionA);
   });
 
   it("SPFV-E2E-008 最小化时出现 AskUserQuestion 会自动恢复浮窗并显示卡片", async function () {
@@ -213,6 +218,80 @@ describe("Side Pane 完整视图浮窗（SPFV provider）", () => {
     await $(RUNNING).waitForExist({ reverse: true, timeout: 30_000 });
   });
 });
+
+async function verifyAuxiliaryFullView(parentSessionId: string) {
+  const toggle = $(`${SIDE_FRAME} [data-testid="${TID_SIDE_PANE_FULL_VIEW_TOGGLE}"]`);
+  const mainInput = $(MAIN_INPUT);
+  const terminalTabId = await $(TAB).getAttribute("data-side-pane-tab-id");
+  if (!terminalTabId) throw new Error("终端标签缺少 id");
+  const mainDraft = "Main draft through full view";
+  const auxiliaryDraft = "Auxiliary draft through full view";
+
+  await toggle.click();
+  await waitForHostMode("normal");
+  await mainInput.waitForClickable({ timeout: 10_000 });
+  await mainInput.click();
+  await browser.keys(mainDraft.split(""));
+  await expect(mainInput).toHaveText(mainDraft);
+  await browser.execute((selector) => {
+    document.querySelector(selector)?.setAttribute("data-e2e-spfv-editor", "original");
+  }, MAIN_INPUT);
+
+  await $(`${SIDE_FRAME} [data-side-pane-add-tab-trigger]`).click();
+  const launcherSelector =
+    '[data-state="active"] [data-side-pane-open-tab-item="selection-side-conversation"]';
+  const launcher = $(launcherSelector);
+  await launcher.waitForExist({ timeout: 10_000 });
+  // 普通视图里启动页可能比入口高，入口不在视口内时 WebDriver 会判定不可点击。
+  await browser.execute((selector) => {
+    document.querySelector<HTMLElement>(selector)?.scrollIntoView({ block: "center" });
+  }, launcherSelector);
+  await launcher.click();
+  const auxiliaryTab = $(`${TAB}[data-side-pane-tab-id^="selection-side-chat:"]`);
+  await auxiliaryTab.waitForDisplayed({ timeout: 30_000 });
+  const auxiliaryTabId = await auxiliaryTab.getAttribute("data-side-pane-tab-id");
+  if (!auxiliaryTabId) throw new Error("辅助对话标签缺少 id");
+  const auxiliaryPane = $(`[data-testid="${testId(TID_V4_SESSION_PANE, auxiliaryTabId)}"]`);
+  const auxiliaryInput = auxiliaryPane.$(COMPOSER);
+  await auxiliaryInput.waitForDisplayed({ timeout: 30_000 });
+  const childSessionId = await auxiliaryPane.getAttribute("data-session-id");
+  expect(childSessionId).toBeTruthy();
+  expect(childSessionId).not.toBe(parentSessionId);
+  expect(await mainInput.isDisplayed()).toBe(true);
+
+  await toggle.click();
+  // 全视图隐藏的是原主输入框，不是卸载编辑器或改写会话草稿。
+  await mainInput.waitForDisplayed({ reverse: true, timeout: 5_000 });
+  expect(await mainInput.getAttribute("data-e2e-spfv-editor")).toBe("original");
+  expect(
+    await browser.execute((selector) => {
+      const input = document.querySelector<HTMLElement>(selector);
+      input?.focus();
+      return document.activeElement === input;
+    }, MAIN_INPUT),
+  ).toBe(false);
+  await auxiliaryInput.click();
+  await browser.keys(auxiliaryDraft.split(""));
+  await expect(auxiliaryInput).toHaveText(auxiliaryDraft);
+
+  await $(`[data-testid="${TID_SIDE_PANE_FULL_VIEW_CONVERSATION_TAB}"]`).click();
+  await waitForHostMode("conversation");
+  await expect(mainInput).toHaveText(mainDraft);
+  expect(await mainInput.getAttribute("data-e2e-spfv-editor")).toBe("original");
+  await auxiliaryTab.click();
+  await mainInput.waitForDisplayed({ reverse: true, timeout: 5_000 });
+  await expect(auxiliaryInput).toHaveText(auxiliaryDraft);
+
+  await $(`${TAB}[data-side-pane-tab-id="${terminalTabId}"]`).click();
+  await waitForHostMode("floating");
+  await mainInput.waitForClickable({ timeout: 10_000 });
+  await expect(mainInput).toHaveText(mainDraft);
+  expect(await mainInput.getAttribute("data-e2e-spfv-editor")).toBe("original");
+  await mainInput.click();
+  await realKeys(["Control", "a"]);
+  await browser.keys("Backspace");
+  await expect(mainInput).toHaveText("");
+}
 
 async function waitForHostTransitionsSettled() {
   await browser.waitUntil(

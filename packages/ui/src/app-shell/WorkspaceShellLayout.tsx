@@ -2010,6 +2010,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
         parentSessionId: activeTaskId,
       })?.childSessionId ?? null)
     : null;
+  // 辅助 tab 自带输入区，沿用当前父任务的激活标签判断，避免主浮窗盖住辅助输入框。
+  const hideMainFloatingConversation =
+    isFloatingFullView && activeSelectionSideChatSessionId !== null;
   const handleOpenSelectionSideConversationLauncher = useCallback(() => {
     if (!activeTaskId) return;
     const requested = requestSelectionSideChatOpen(
@@ -2638,6 +2641,7 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
               <SidePaneFullViewConversationHost
                 mode={fullViewMode}
                 floating={activeFullView?.floating ?? "collapsed"}
+                floatingHidden={hideMainFloatingConversation}
                 anchor={floatingAnchor}
                 slotElement={fullViewSlotElement}
                 onFloatingChange={handleFullViewFloatingChange}
@@ -2916,7 +2920,9 @@ const WorkspaceShellLayoutContent = memo(function WorkspaceShellLayoutComponent(
                                   }
                                   readOnly={Boolean(workspaceReadOnlyReason)}
                                   readOnlyReason={workspaceReadOnlyReason}
-                                  foregroundEnabled={isWorkspaceVisible}
+                                  foregroundEnabled={
+                                    isWorkspaceVisible && !hideMainFloatingConversation
+                                  }
                                   workspacePath={workspaceAbsPath}
                                   workspaceIdentity={workspaceIdentity}
                                   isDesktop={isDesktop === true}

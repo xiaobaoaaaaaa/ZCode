@@ -42,7 +42,7 @@
 - 左侧任务列表、左上角按钮组照常显示，侧边栏开关照常生效。侧边栏收起时，tab 栏左侧按 `WorkspaceHeader` 的同一规则为按钮组留白；侧边栏展开时不留白。
 - `WorkspaceHeader` 不显示，面板 tab 栏取代它成为内容区顶栏；Windows/Linux 的窗口按钮仍在面板右上角。
 - 对话 tab 固定在第一位：聊天图标 + 当前任务标题（草稿显示「新任务」），不能关闭、不能拖动排序，没有「⋯」菜单（任务菜单仍在退出完整视图后的标题栏）。tab 栏是窗口拖拽区（`app-region: drag`），对话 tab 必须显式标为 `no-drag`，否则真实鼠标点击会被当成拖动窗口。
-- 点对话 tab：对话在面板内容区全宽显示（含底部终端）。点任意面板 tab：显示该 tab，同时出现浮动输入窗口。
+- 点主会话 tab：主会话在面板内容区全宽显示（含底部终端）。点辅助对话 tab：只显示该辅助对话及其输入区；主会话浮窗、回答气泡和最小化按钮均隐藏，不能点击或获得键盘焦点。点终端等其他面板 tab：显示该 tab，同时恢复主会话原有浮窗行为。普通视图仍可同时显示主、辅输入区。
 - 对话 tab 与面板 tab 之间切换时，宿主位置与尺寸在绘制前直接到位，输入框和回答气泡不得从整页尺寸收缩或跨屏移动。浮窗内部的展开、收起、聚焦操作栏与拖动松手后的吸附仍保留局部过渡；最小化与恢复沿用既有缩放淡入。单实例与草稿保持规则不变。
 - 面板外框在完整视图中是 `absolute inset-0 z-0`：只建立自己的层叠上下文，不抬高层级。插件 UI 页面不在面板 DOM 里，而是挂在 `body` 末尾的 fixed 停靠层（`[data-sandbox-page-parking]`，无 z-index）并按 tab 占位元素的坐标摆放；外框若用正的 z-index，会把不透明背景画在插件页面上面。对话内容都在宿主（`fixed z-30`）里，浮窗仍在插件页面之上。
 - 面板展开后的空标签集合由 `useAppPanels` 补建「新标签页」tab（见 `docs/ui/side-pane-tabs.md`），完整视图沿用；补建前的瞬间内容区显示同一个启动页，tab 栏只有对话 tab 与「+」。
@@ -65,8 +65,9 @@ WorkspaceShellLayout（React 树结构在三种形态下相同）
    ├─ conversation-column
    │   └─ 完整视图宿主（固定存在的包装层）
    │       ├─ 普通视图：静态布局，h-full
-   │       ├─ 完整视图 + 对话 tab：position: fixed，铺满面板内容区（slot）
-   │       └─ 完整视图 + 面板 tab：position: fixed，按吸附位置浮在 slot 内
+   │       ├─ 完整视图 + 主会话 tab：position: fixed，铺满面板内容区（slot）
+   │       ├─ 完整视图 + 辅助对话 tab：保留宿主和会话实例，不绘制且不可交互
+   │       └─ 完整视图 + 其他面板 tab：position: fixed，按吸附位置浮在 slot 内
    ├─ ResizableHandle：完整视图中隐藏
    └─ 面板 panel：完整视图中占满宽度
 ```
@@ -98,9 +99,10 @@ slot 是面板 tab 栏下方的内容区。宿主通过 ResizeObserver 读取 sl
 只读派生
 ├─ 完整视图生效 = 桌面 && 非远控 && 面板打开 && 当前 owner 有记录
 ├─ WorkspaceHeader 显示 = !完整视图生效
-└─ 浮窗显示 = 完整视图生效 && surface === "side-pane"
+└─ 浮窗显示 = 完整视图生效 && surface === "side-pane" && 当前作用域的激活标签不是辅助对话
 ```
 
+- 标签激活沿用 Side Pane 的 workspace 与父任务归属；全视图宿主只读派生显隐，不写入 `surface` 或 `floating`。辅助对话激活时，主会话仍挂载、保留草稿并继续运行；切回主会话可继续处理主会话的权限 / 问答。
 - owner 与 `sidePaneCollapsedByOwner` 相同：正式任务用 taskId，草稿用 `__draft__`。切走再切回同一 session，完整视图、当前 surface 和浮窗形态都保留。
 - 与面板 tab 一样只存在内存里，按 workspace 做 LRU；刷新或重启应用后不保留。
 - 同一 owner 下面板从打开变为关闭时清除该 owner 的记录（◫、关闭最后一个 tab 都走这条）。切换 owner 时面板开合变化不清除任何记录。
@@ -153,6 +155,7 @@ slot 是面板 tab 栏下方的内容区。宿主通过 ResizeObserver 读取 sl
 
 ## 验证
 
+- 2026-12-23 Windows Electron：`SPFV-E2E-007/008` 定向回放 2/2 通过（`desktop-e2e-20261223151430251-p29936-bb3c8bb13ba33703`），覆盖辅助对话全视图隐藏主浮窗、保留主辅草稿和主编辑器实例、切回终端恢复浮窗。
 - 单元测试：吸附位置计算、最近吸附点、owner 记忆与退出规则、快捷键表。
 - 桌面 E2E（正式）：见 `docs/testing/side-pane-tabs-e2e-case-catalog.md` 的 SPFV 用例。
 

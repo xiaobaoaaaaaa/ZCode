@@ -3687,6 +3687,8 @@ SSC22 的空态按 [Side Pane 默认新标签页](ui/side-pane-tabs.md) 验证�
 
 SSC29 仅排除 `app-slash:side` 与 `app-slash:btw`。计划模式等其他合法 App 命令不属于此门禁，不能用 `app-slash:*` 一并禁止。
 
+辅助对话与主会话浮窗的显示隔离由 [全视图 SPFV-E2E-007](testing/side-pane-tabs-e2e-case-catalog.md) 覆盖：全视图选中辅助对话时只显示辅助输入区，切回主会话和终端保留主草稿与同一编辑器实例。该场景只改变桌面渲染，不扩展会话协议或远控组合。
+
 SSC37–SSC42 见 [辅助对话选区](ui/conversation-selection-side-chat.md#辅助对话选区)，合并在 `conversation-session-selection-side-chat.test.ts` 一个 desktop continuous 用例中；SSC41 用 controlled-stream 保持辅助对话运行。阻塞弹窗组合沿用 SSC05 的 enabled 路径，不单独 E2E；不与 remote、主题或 locale 叉乘。
 
 SSC34/35/36 使用 desktop continuous 本地 controlled-stream，验证键盘焦点和关闭面板后的默认目标；不依赖监听器注册顺序，不与 remote transport、主题或 locale 叉乘。手机没有辅助对话入口，单主区默认入口由布局与 SessionPane 组件回归覆盖。

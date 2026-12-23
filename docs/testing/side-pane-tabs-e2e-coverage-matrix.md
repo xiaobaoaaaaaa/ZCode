@@ -140,6 +140,7 @@ STF01–04 为 accepted，候选仍为 `ui-shell/navigation/sidebar-toggle-perfo
 | SPFV-E2E-007 | 按钮          | 面板         | 收起（发送）           | n/a      | covered    | n/a      | `conversation-session/branching/conversation-session-side-pane-full-view.test.ts` |
 | SPFV-E2E-008 | n/a           | 面板         | 最小化 → 自动恢复      | n/a      | n/a        | covered  | `conversation-session/branching/conversation-session-side-pane-full-view.test.ts` |
 
+- 2026-12-23 Windows Electron：SPFV-E2E-007 辅助对话全视图补充断言（主浮窗隐藏、主辅草稿与主编辑器实例保留、终端浮窗恢复）与 SPFV-E2E-008 定向回放 2/2 通过（`desktop-e2e-20261223151430251-p29936-bb3c8bb13ba33703`）。
 - 2026-10-16 macOS Electron：ui-shell 6/6（`desktop-e2e-20261016132641383-p65282-482172e91cde062d`）；provider 2/2（`desktop-e2e-20261016132902337-p68218-55a5106a8275c319`，replay `common.json` + case fixture）；SPT 回归 8/8。ui-shell 用例存了深浅主题截图（展开、收起 + 操作栏、最小化）。仍为 manual-review/pending，未加入 Docker preset；Windows/Linux 未执行。
 - 运行时定位记录：选菜单项曾因 portal 事件沿 React 树冒泡切换展开态（004 回归断言）；用 CSS 压缩对话列 flex 会让 react-resizable-panels 的 group 尺寸为 0、展开 resize 得到 NaN（007 切回会话覆盖）；controller 引用不稳定会让 memo 的 WorkspaceShellLayout 在切换会话时出现 React #185（单测 + 007 覆盖）。
 - 2026-10-16 第二轮（保留侧栏、抽屉、单行输入框、loading、恢复动画、滚动条、插件层）macOS Electron：ui-shell 7/7（`desktop-e2e-20261016152650322-p89798-2c5c15bc8942f302`，含深浅主题截图）；provider 2/2（`desktop-e2e-20261016152827854-p91091-9383fec55304cbe0`）；SPT 回归 8/8。仍为 manual-review/pending；Windows/Linux 未执行。

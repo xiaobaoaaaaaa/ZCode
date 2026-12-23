@@ -1211,8 +1211,11 @@ nodes:
       - "辅助对话"
     docs:
       - "docs/ui/conversation-selection-side-chat.md"
+      - "docs/ui/side-pane-full-view.md"
       - "docs/conversation-session-case-catalog.md"
     codeSeeds:
+      - symbol: "WorkspaceShellLayout"
+        file: "packages/ui/src/app-shell/WorkspaceShellLayout.tsx"
       - symbol: "handleOpenSelectionSideConversation"
         file: "packages/ui/src/v4/SessionPane.tsx"
       - symbol: "createSelectionSideConversation"
@@ -1226,6 +1229,7 @@ nodes:
     invariants:
       - "The persisted selection_side_chat creation reminder separates inherited provider context from the child's own timeline, including compaction, work durations, guides and wake turns."
       - "Opening progress follows the parent-scoped request through the child subscription. The first model command reads durable command IDs without loading inherited message bodies."
+      - "In desktop Side Pane full view, an active auxiliary conversation hides the parent's floating composer without remounting it; switching to a non-conversation panel restores the float."
 
   - id: "capability.provider-retry-live-tail"
     kind: "capability"

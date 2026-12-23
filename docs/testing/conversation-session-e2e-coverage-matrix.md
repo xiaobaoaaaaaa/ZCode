@@ -8370,6 +8370,7 @@ VP17/VP18 Windows 路径回归（原生 Windows 待 CI）：CI 模型抓包的 c
 
 ## 完整视图浮窗隐藏状态栏（2026-11-23）
 
+- SPFV-E2E-007 辅助对话补充断言：全视图不显示主浮窗，切回主会话、辅助对话与终端时保留各自草稿，主编辑器不重挂。2026-12-23 Windows Electron 定向回放 2/2 通过（`desktop-e2e-20261223151430251-p29936-bb3c8bb13ba33703`），见 [全视图覆盖矩阵](side-pane-tabs-e2e-coverage-matrix.md)。
 - `branching/conversation-session-side-pane-full-view.test.ts` SPFV-E2E-007：covered。真实 TodoWrite 创建完成计划；收起 / 展开浮窗不渲染 status bar，切到对话 tab 和退出完整视图恢复相同完成数，计划详情保留原条目。
 - SPFV-E2E-008：问答卡片恢复、回答气泡与运行提示继续通过。
 - macOS Electron 2/2；深浅主题截图与运行证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261123051701711-p17273-698776eff8545550`。Windows/Linux 与手机未在本轮实跑；普通 Web / 手机不提供 floating 入口。
