@@ -229,7 +229,7 @@ function mapMessagePart(part: MessagePart): ZCodeMessagePart {
 }
 
 // providerToolName 只用于 Agent cold hydration 恢复模型原始空名；App 使用 ToolPart.tool 的
-// non-empty 占位值。providerReplay 是只给模型回放的 Gemini 签名（google-gemini-protocols.md §4.3）。
+// non-empty 占位值。providerReplay 是只给模型回放的 Provider 元数据。
 // 两者都是 Agent 内部字段，不能投影到公共协议。
 const TOOL_PART_INTERNAL_METADATA_KEYS = ["providerToolName", PROVIDER_REPLAY_PART_METADATA_KEY];
 const TEXT_PART_INTERNAL_METADATA_KEYS = [PROVIDER_REPLAY_PART_METADATA_KEY];

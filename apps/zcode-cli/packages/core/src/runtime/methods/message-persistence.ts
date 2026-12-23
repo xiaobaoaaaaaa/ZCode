@@ -439,7 +439,7 @@ export async function persistTextBlockParts(
         type: "text",
         text: block.text,
         ...(block.blockIndex !== undefined ? { blockIndex: block.blockIndex } : {}),
-        // 只有 Gemini 签名会写入；其他 Provider 的 text part 仍不带 metadata，存储内容不变。
+        // 文字回放数据（Gemini 签名或 OpenAI phase）复用同一个 metadata 键。
         ...(block.providerReplay
           ? { metadata: providerReplayPartMetadata(block.providerReplay) }
           : {}),

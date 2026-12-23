@@ -39,6 +39,47 @@ request N+1  input: reasoning { id: rs_1, encrypted_content: <opaque>, summary }
 - In each assistant message, reasoning that no text or tool call follows (in request order) is dropped. Such a reply comes from output-token continuation that keeps a reasoning-only partial, or from a turn that stops after the reasoning item completes. The Responses API can reject a reasoning item "without its required following item" with HTTP 400, and the encrypted reasoning repair below does not cover that error. The rule is deterministic, so the request prefix stays stable; the dropped reasoning had no output that depends on it.
 - Tool calls, tool results, Anthropic reasoning, OpenAI-compatible Chat Completions, and DeepSeek/MiMo `reasoning_content` replay are unchanged. The only exception is the shared repair marker in the next section, which can also drop Anthropic signed or redacted reasoning.
 
+## Assistant message phase replay
+
+GPT-6.2 and later can remove encrypted reasoning when an earlier assistant message's
+`phase` changes. In a live `gpt-6.2-sol` experiment, replaying the complete history
+produced no `input_transformations`; removing only `phase` produced HTTP 200 with
+`reason: "prefix_mismatch"`. The same ZCode-style text projection with the original
+phase restored retained the reasoning. The service also accepted omission of the
+function-call item ID in a separate tool continuation experiment. See [Keep the prefix
+unchanged](https://developers.openai.com/api/docs/guides/keep-prefix-unchanged).
+
+```text
+SDK assistant text part / text stream event (providerMetadata.openai.phase)
+  -> adapter validates commentary / final_answer
+  -> ModelTextContentBlock.providerReplay.openai.phase
+  -> runtime MessageHistory + TextPart.metadata.providerReplay (existing owner)
+  -> cold resume / live history projection
+  -> Responses text part providerOptions.openai.phase
+  -> SDK serializes the original phase into input
+```
+
+- The text adapter preserves `commentary` and `final_answer` from both streaming
+  text start/delta/end and ordered non-streaming results. Missing or unrecognized
+  phases are omitted. Tool calls keep their existing replay rules.
+- The existing text-block replay metadata is the single owner across live and
+  persisted history. It preserves each retained text block's original phase and
+  order without adding a database field or a separate cache. The public message
+  projection continues to filter provider replay metadata.
+- Only the OpenAI Responses transport serializes the validated OpenAI phase.
+  It remains a message attribute on model/provider switches within that transport.
+  Gemini signatures are still scoped to Google and their existing identity rules.
+  No new OpenAI text item ID is introduced; the live API experiment established
+  that the phase is sufficient for this failure.
+- Existing history lacking phase metadata remains readable. The phase cannot be
+  inferred reliably from the text, so the adapter does not fabricate it. Previously
+  invalidated reasoning may still be removed by the provider. Empty text and other
+  model-history rewriting rules retain their existing semantics.
+- Acceptance: a real AI SDK fixture returns commentary and final-answer text
+  with phases; subsequent requests replay the same phases in order, including
+  after SQLite cold resume, in both streaming and non-streaming modes. Legacy
+  text without a phase and unrelated transports keep their existing wire shape.
+
 ## Encrypted Reasoning Rejection
 
 The upstream can reject replayed encrypted reasoning that the cross-model rule does not catch: the same provider ID with an API key of another organization, a gateway that routes to another upstream account, or encrypted content that expired while the session was idle. Without a repair, every later request replays the same encrypted content and fails, including compact.
@@ -64,8 +105,9 @@ next request: before the last marked assistant, encrypted OpenAI reasoning is dr
 Tests live in `apps/zcode-cli/packages/adapters/tests/`. Each rule above was mutation-checked: removing or loosening the rule makes a test fail.
 
 - `openai-responses-encrypted-reasoning-wire.test.ts`: request options, replay (with and without reasoning summaries), model and provider switch, repair retry, and marker, through the real AI SDK and a local fetch fixture.
+- The same fixture exercises assistant phase replay through the actual AgentRuntime and SQLite in both streaming modes. It reproduces the missing-phase bug before the fix, and verifies the ordered commentary, encrypted reasoning and final-answer items on the next request and after cold resume. It also checks that legacy text and other transports retain their expected wire shapes.
 - `openai-responses-reasoning-projection.test.ts`: the projection rules on ordered messages, and the boundaries that keep trailing reasoning.
 - `openai-encrypted-reasoning-rejection.test.ts`: the errors that start the repair, and the provider kind that runs it.
 - `provider-config-model-creation.test.ts`: the `openai` request options for a Responses model. The existing `runner.test.ts` case for Chat Completions proves that other API types get no `openai` request options.
 - `model-transform.test.ts`: the earlier cases for stored references with and without `previous_response_id`.
-- Local fixtures prove client serialization only. They do not prove that a real upstream or gateway accepts `store: false`, `include`, replayed encrypted content, or a reasoning item without its following item.
+- A live regression on `gpt-6.2-sol` ran three successive non-streaming requests through the corrected `AiSdkModelAdapter`. All returned HTTP 200 and an empty `input_transformations`; requests two and three replayed respectively one and two encrypted reasoning items with the original `final_answer` phases. Local streaming and cold-resume fixtures cover the complementary paths. Other gateways have not been live-tested.

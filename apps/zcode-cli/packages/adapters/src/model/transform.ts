@@ -24,6 +24,7 @@ import {
 } from "./tool-result-media-projection.js";
 import { dataUrlToDataContent, unsupportedInputMediaText } from "./media-transform-policy.js";
 import { normalizeOpenAiCompatibleSystemMessages } from "./system-message-compat.js";
+import { extractGoogleProviderReplay, extractOpenAiTextReplay } from "./runner-normalization.js";
 
 export interface AiSdkMessageTransformOptions {
   toolSearchEnabled?: boolean;
@@ -363,7 +364,7 @@ function contentBlockToAiSdkAssistantParts(
         "Tool references must appear inside tool results",
       );
     case "text": {
-      const replay = googleReplayProviderOptions(block.providerReplay, options);
+      const replay = textReplayProviderOptions(block.providerReplay, options);
       // 空文字 part 也可能带签名（Gemini 在工具调用后的空 text 上挂签名）；有签名时保留。
       if (block.text.length === 0 && !replay.providerOptions) return [];
       return [{ type: "text", text: block.text, ...replay }];
@@ -397,15 +398,26 @@ function contentBlockToAiSdkAssistantParts(
 }
 
 /**
- * Gemini 签名只回放给 Google 协议；其他协议即使历史里有 providerReplay 也不写入请求，
- * 保证已有三种协议的请求体不变。跨模型兼容由 runner 的历史投影先行清理。
+ * Gemini 签名只回放给 Google 协议。跨模型兼容由 runner 的历史投影先行清理。
  */
 function googleReplayProviderOptions(
   providerReplay: Record<string, unknown> | undefined,
   options: AiSdkMessageTransformOptions,
 ): { providerOptions?: AiSdkProviderOptions } {
-  if (options.providerKind !== "google" || !providerReplay) return {};
-  return { providerOptions: providerReplay as AiSdkProviderOptions };
+  if (options.providerKind !== "google") return {};
+  const replay = extractGoogleProviderReplay(providerReplay);
+  return replay ? { providerOptions: replay } : {};
+}
+
+function textReplayProviderOptions(
+  providerReplay: Record<string, unknown> | undefined,
+  options: AiSdkMessageTransformOptions,
+): { providerOptions?: AiSdkProviderOptions } {
+  if (options.providerKind === "openai" && resolveApiFormat(options) === "openai-responses") {
+    const replay = extractOpenAiTextReplay(providerReplay);
+    return replay ? { providerOptions: replay } : {};
+  }
+  return googleReplayProviderOptions(providerReplay, options);
 }
 
 function isOpenAiResponsesStatelessReplayBoundary(options: AiSdkMessageTransformOptions): boolean {

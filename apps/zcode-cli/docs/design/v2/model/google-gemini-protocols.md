@@ -129,16 +129,16 @@ AI SDK 的位置：
 
 规则：
 
-1. **只搬运 Google 签名。** 第 ① 步只取 `providerMetadata.google` 中的 `thoughtSignature` / `signature`，其他
-   命名空间（例如 OpenAI 的 `itemId`）和 Google 的其他字段一律不进入 ②。这是为了不改变 Responses 等已有协议的
-   回放请求。没有签名时不写字段，已有协议的事件、存储内容与基线完全相同。
+1. **Google 签名按字段搬运。** Google 路径只取 `providerMetadata.google` 中的 `thoughtSignature` / `signature`。
+   OpenAI Responses 文字的 `phase` 复用同一 metadata 存储键，按其独立的协议规则提取和回放；其他字段（如
+   OpenAI `itemId`）不进入该文字回放数据。没有可回放数据时不写字段。
 2. **独立的存储键。** `ToolPart.metadata` / `TextPart.metadata` 已有其他用途，签名只写在
    `metadata.providerReplay`，不与其他键混用。不改数据库结构，不需要 migration。tool part 每次保存整体替换，
    所以每个写入点都必须带上。
 3. **只回放给兼容的目标。** 目标是 Google 协议时，源消息的 `providerId` / `modelId` 必须与目标模型通过
    `removeCrossModelReasoning()` 使用的同一兼容判断，否则删除文字、工具调用和推理块上的 Google 签名，内容保留。
    不改写 canonical 历史。
-4. **其他目标协议不经过 Google 清理。** 目标是 Anthropic / OpenAI 时，transform 不写 `providerReplay`；推理块
+4. **其他目标协议不经过 Google 清理。** 目标是 Anthropic / OpenAI 时，transform 不写 Google 签名；推理块
    `providerOptions` 中的 `google` 命名空间由对应 SDK 忽略。因此不修改 `isSignedOrRedactedReasoning()`，Anthropic
    路径的行为保持不变。
 5. **已知限制。** 非流式结果若 `orderGeneratedContent()` 无法给出有序文字块，或经过旧的“整段文字”历史路径，文字

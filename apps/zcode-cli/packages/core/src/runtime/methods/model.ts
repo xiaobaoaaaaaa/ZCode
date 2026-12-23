@@ -318,7 +318,7 @@ export async function runModelTextRequest(
 
         case "text_start": {
           const block = createTextBlock({ id: event.id, textBlocks, textById, allocateBlockIndex });
-          // Gemini 流式把文字 thoughtSignature 放在 start / delta 上；记到当前文字块，随 text part 保存并回放。
+          // Provider 的文字回放数据随当前文字块保存，并在后续请求中按协议回放。
           if (event.providerReplay) block.providerReplay = event.providerReplay;
           hasTextBlockInResponse = true;
           await enqueueStreamingEvent({
@@ -364,7 +364,7 @@ export async function runModelTextRequest(
         }
 
         case "text_end": {
-          // Gemini 把 thoughtSignature 挂在文字 part 上；记到当前文字块，随 text part 保存并回放。
+          // 完成事件也可能带回文字的原始 phase 或签名。
           if (event.providerReplay) {
             const block = textById.get(event.id);
             if (block) block.providerReplay = event.providerReplay;

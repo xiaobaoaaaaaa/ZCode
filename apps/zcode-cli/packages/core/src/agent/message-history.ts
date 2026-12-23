@@ -609,7 +609,7 @@ function createOrderedAssistantEntry(
 function cloneOrderedContentBlock(
   block: ModelReasoningContentBlock | ModelTextContentBlock,
 ): ModelReasoningContentBlock | ModelTextContentBlock {
-  // 文字块的字段都属于模型历史（含 Gemini 签名 providerReplay），整体浅拷贝。
+  // 文字块的字段都属于模型历史（含 providerReplay），整体浅拷贝。
   return block.type === "reasoning" ? cloneReasoningBlock(block) : { ...block };
 }
 

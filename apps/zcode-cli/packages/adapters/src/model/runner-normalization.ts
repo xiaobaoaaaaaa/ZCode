@@ -87,7 +87,7 @@ export function orderGeneratedContent(
     if (type === "reasoning" && typeof record?.text === "string") {
       reasoningIndices.push(nextBlockIndex++);
     } else if (type === "text" && typeof record?.text === "string") {
-      const providerReplay = extractGoogleProviderReplay(record.providerMetadata);
+      const providerReplay = extractTextProviderReplay(record.providerMetadata);
       textBlocks.push({
         type: "text",
         text: record.text,
@@ -122,10 +122,9 @@ export function toModelStreamEvent(chunk: TextStreamPart<ToolSet>): ModelStreamE
         type: "start",
       };
 
-    // 流式下 Gemini 把文字 thoughtSignature 放在 text-start / text-delta 上（text-end 不带），
-    // 非流式结果放在文字 part 上；两处都只取 google 签名，其他 Provider 的事件保持原样。
+    // Gemini 签名与 OpenAI Responses phase 可能出现在不同的文字事件上，统一提取原始回放数据。
     case "text-start": {
-      const providerReplay = extractGoogleProviderReplay(chunk.providerMetadata);
+      const providerReplay = extractTextProviderReplay(chunk.providerMetadata);
       return {
         type: "text_start",
         id: chunk.id,
@@ -134,7 +133,7 @@ export function toModelStreamEvent(chunk: TextStreamPart<ToolSet>): ModelStreamE
     }
 
     case "text-delta": {
-      const providerReplay = extractGoogleProviderReplay(chunk.providerMetadata);
+      const providerReplay = extractTextProviderReplay(chunk.providerMetadata);
       return {
         type: "text_delta",
         id: chunk.id,
@@ -144,8 +143,7 @@ export function toModelStreamEvent(chunk: TextStreamPart<ToolSet>): ModelStreamE
     }
 
     case "text-end": {
-      // 只带 google 签名；其他 Provider 的事件保持原样（google-gemini-protocols.md §4）。
-      const providerReplay = extractGoogleProviderReplay(chunk.providerMetadata);
+      const providerReplay = extractTextProviderReplay(chunk.providerMetadata);
       return {
         type: "text_end",
         id: chunk.id,
@@ -405,8 +403,7 @@ function buildFinishProviderMetadata(
  * 缺签名会被 400 拒绝（2026-12-01 实测）；Interactions 把 signature 挂在 thought / function_call step 上。
  * AI SDK 只负责放进 providerMetadata.google、再从 providerOptions.google 读回，中间的保存由我们负责。
  *
- * 只搬运 google 命名空间里的两个签名字段：其他 Provider 的 metadata（例如 Responses 的 itemId）
- * 若一起回放，会改变已有协议的请求。
+ * Google 路径只搬运 google 命名空间里的两个签名字段。
  */
 const GOOGLE_NAMESPACE = "google";
 const GOOGLE_SIGNATURE_KEYS = ["thoughtSignature", "signature"] as const;
@@ -425,6 +422,20 @@ export function extractGoogleProviderReplay(
     if (typeof value === "string" && value.length > 0) signatures[key] = value;
   }
   return Object.keys(signatures).length > 0 ? { google: signatures } : undefined;
+}
+
+export function extractOpenAiTextReplay(
+  providerMetadata: unknown,
+): { openai: { phase: "commentary" | "final_answer" } } | undefined {
+  const openai = isRecord(providerMetadata) ? providerMetadata.openai : undefined;
+  const phase = isRecord(openai) ? openai.phase : undefined;
+  // GPT-6.2 实测：历史文字缺少原始 phase 会导致后续推理被服务端以 prefix_mismatch 移除。
+  // 只保留真实的阶段值；补造 phase 同样可能改变前缀，itemId 也无需为此写入。
+  return phase === "commentary" || phase === "final_answer" ? { openai: { phase } } : undefined;
+}
+
+function extractTextProviderReplay(providerMetadata: unknown) {
+  return extractOpenAiTextReplay(providerMetadata) ?? extractGoogleProviderReplay(providerMetadata);
 }
 
 /** 回放数据或推理 providerOptions 中是否含 Google 签名；用于跨模型清理。 */

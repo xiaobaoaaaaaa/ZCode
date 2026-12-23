@@ -390,8 +390,8 @@ export interface ModelTextContentBlock {
   /** assistant 块到达序号，只用于请求投影排序，不进入 provider 请求。 */
   blockIndex?: number;
   /**
-   * Provider 要求原样回传的不透明数据，只含 `google` 命名空间（Gemini thoughtSignature）。
-   * 其他 Provider 的 metadata 不进入这里，避免改变已有协议的回放请求；见 google-gemini-protocols.md §4。
+   * Provider 要求回传的数据：Gemini 的 Google 签名或 OpenAI Responses 的原始 phase。
+   * 由目标协议选择对应字段，避免改变其他协议的回放请求。
    */
   providerReplay?: Record<string, unknown>;
 }
@@ -861,7 +861,7 @@ export type ModelStreamEvent =
   | {
       type: "text_start";
       id: string;
-      /** 只含 `google` 命名空间的回放数据；流式下 Gemini 把文字签名放在 start / delta 上。 */
+      /** 文字的 Provider 回放数据，语义同 ModelTextContentBlock.providerReplay。 */
       providerReplay?: Record<string, unknown>;
     }
   | {
@@ -874,7 +874,7 @@ export type ModelStreamEvent =
   | {
       type: "text_end";
       id: string;
-      /** 只含 `google` 命名空间的回放数据，语义同 ModelTextContentBlock.providerReplay。 */
+      /** 文字的 Provider 回放数据，语义同 ModelTextContentBlock.providerReplay。 */
       providerReplay?: Record<string, unknown>;
     }
   | {

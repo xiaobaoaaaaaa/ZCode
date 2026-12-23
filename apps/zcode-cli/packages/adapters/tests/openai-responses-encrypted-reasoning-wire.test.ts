@@ -1,8 +1,13 @@
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createModelId,
   createModelProviderId,
+  createProjectId,
+  createSessionId,
+  InMemorySessionEventStore,
   type ModelEvent,
   type ModelInputMessage,
 } from "@zcode/contracts";
@@ -14,6 +19,9 @@ import {
   parseZCodeBuiltinModelConfigRules,
 } from "@zcode/provider";
 import { AiSdkModelAdapter } from "../src/model/runner.js";
+import { toAiSdkMessages } from "../src/model/transform.js";
+import { createSqliteSessionStore } from "../src/storage/session-store/sqlite-session-store.js";
+import { AgentRuntime } from "../../core/src/runtime.js";
 
 // gpt-6.1-terra 不在 AI SDK 的推理模型名单里，SDK 不会自动补 include；用它证明 include 由 zcode 显式发送。
 const MODEL_ID = "gpt-6.1-terra";
@@ -50,6 +58,142 @@ const EXPIRED_ENCRYPTED_CONTENT_BODY = {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe.each(["off", "on"] as const)(
+  "OpenAI assistant phase replay (streaming=%s)",
+  (modelStreaming) => {
+    it("replays commentary and final-answer phases live and after cold resume", async () => {
+      const root = await mkdtemp(join(tmpdir(), "zcode-openai-phase-"));
+      const dbPath = join(root, "session.sqlite");
+      const sessionID = createSessionId("openai-phase");
+      let store = await createSqliteSessionStore({ dbPath });
+      const runtimes: AgentRuntime[] = [];
+      try {
+        await store.createSession({
+          id: sessionID,
+          projectID: createProjectId("phase"),
+          directory: root,
+          slug: "phase",
+          title: "Phase replay",
+          version: "test",
+        });
+        const bodies = stubFetchSequence([
+          () => phaseResponse(modelStreaming, ["commentary", "final_answer"]),
+          () => phaseResponse(modelStreaming, [undefined]),
+          () => phaseResponse(modelStreaming, ["final_answer"]),
+        ]);
+        const model = await createModel();
+        const createRuntime = () => {
+          const runtime = new AgentRuntime(
+            sessionID,
+            {
+              mode: "build",
+              modelStreaming,
+              workingDirectory: root,
+              modelSelection: {
+                providerId: createModelProviderId(PROVIDER_ID),
+                modelId: createModelId(MODEL_ID),
+                options: { reasoningLevel: "high" },
+              },
+              memory: { enabled: false },
+              compact: { enabled: false },
+            },
+            {
+              sessionStore: store,
+              eventStore: new InMemorySessionEventStore({ retention: "unbounded" }),
+              modelFactory: () => model,
+            },
+          );
+          runtimes.push(runtime);
+          return runtime;
+        };
+        const live = createRuntime();
+        await live.executeTurn("First answer");
+        await live.executeTurn("Follow up");
+        expect(bodies).toHaveLength(2);
+        const assistantItems = (body: Record<string, unknown>) =>
+          inputItems(body).filter((item) => item.role === "assistant" || item.type === "reasoning");
+        const expected = [
+          {
+            role: "assistant",
+            content: [{ type: "output_text", text: "commentary text" }],
+            phase: "commentary",
+          },
+          { type: "reasoning", id: "rs_phase", encrypted_content: ENCRYPTED, summary: [] },
+          {
+            role: "assistant",
+            content: [{ type: "output_text", text: "final_answer text" }],
+            phase: "final_answer",
+          },
+        ];
+        expect(assistantItems(bodies[1]!)).toEqual(expected);
+
+        const persisted = (await store.messages({ sessionID }))
+          .flatMap((message) => message.parts)
+          .filter((part) => part.type === "text" && part.text.endsWith(" text"));
+        expect(persisted.map((part) => part.metadata?.providerReplay)).toEqual([
+          { openai: { phase: "commentary" } },
+          { openai: { phase: "final_answer" } },
+          undefined,
+        ]);
+
+        live.beginShutdown();
+        store.close();
+        store = await createSqliteSessionStore({ dbPath });
+        const cold = createRuntime();
+        await cold.resumeFromStore();
+        await cold.executeTurn("Continue after restart");
+        expect(bodies).toHaveLength(3);
+        expect(assistantItems(bodies[2]!)).toEqual([
+          ...expected,
+          { role: "assistant", content: [{ type: "output_text", text: "legacy text" }] },
+        ]);
+      } finally {
+        for (const runtime of runtimes) runtime.beginShutdown();
+        store.close();
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  },
+);
+
+it("only projects known OpenAI text phases to the Responses transport", () => {
+  const messages: ModelInputMessage[] = [
+    {
+      role: "assistant",
+      content: [
+        {
+          type: "text",
+          text: "phase",
+          providerReplay: { openai: { phase: "commentary", itemId: "msg_1" } },
+        },
+        { type: "text", text: "invalid", providerReplay: { openai: { phase: "other" } } },
+        { type: "text", text: "legacy" },
+      ],
+    },
+  ];
+  const expected = [
+    { type: "text", text: "phase" },
+    { type: "text", text: "invalid" },
+    { type: "text", text: "legacy" },
+  ];
+  expect(
+    toAiSdkMessages(messages, { providerKind: "openai", apiFormat: "openai-responses" }),
+  ).toEqual([
+    {
+      role: "assistant",
+      content: [
+        { ...expected[0], providerOptions: { openai: { phase: "commentary" } } },
+        ...expected.slice(1),
+      ],
+    },
+  ]);
+  for (const providerKind of ["openai-compatible", "anthropic", "google"] as const) {
+    expect(toAiSdkMessages(messages, { providerKind })).toEqual([
+      { role: "assistant", content: expected },
+    ]);
+  }
 });
 
 describe("OpenAI Responses 加密推理回传", () => {
@@ -477,6 +621,72 @@ function textFrames(): Array<Record<string, unknown>> {
     { type: "response.output_item.done", output_index: 0, item: { type: "message", id: "msg_3" } },
     { type: "response.completed", response: { usage: { input_tokens: 1, output_tokens: 1 } } },
   ];
+}
+
+function phaseResponse(
+  streaming: "off" | "on",
+  phases: Array<"commentary" | "final_answer" | undefined>,
+): Response {
+  const items = phases.map((phase, index) => ({
+    id: `msg_phase_${index}`,
+    type: "message",
+    role: "assistant",
+    status: "completed",
+    ...(phase ? { phase } : {}),
+    content: [{ type: "output_text", text: `${phase ?? "legacy"} text`, annotations: [] }],
+  }));
+  const reasoning = {
+    type: "reasoning",
+    id: "rs_phase",
+    encrypted_content: ENCRYPTED,
+    summary: [],
+  };
+  const output = phases.length === 2 ? [items[0]!, reasoning, items[1]!] : items;
+  const usage = { input_tokens: 1, output_tokens: 1, total_tokens: 2 };
+  if (streaming === "off") {
+    return Response.json({
+      id: "resp_phase",
+      object: "response",
+      created_at: 1,
+      status: "completed",
+      model: MODEL_ID,
+      output,
+      usage,
+    });
+  }
+  return sseResponse([
+    { type: "response.created", response: { id: "resp_phase", created_at: 1, model: MODEL_ID } },
+    ...output.flatMap(
+      (item, output_index): Array<Record<string, unknown>> =>
+        "content" in item
+          ? [
+              {
+                type: "response.output_item.added",
+                output_index,
+                item: {
+                  type: item.type,
+                  id: item.id,
+                  ...(output_index === 0 && item.phase ? { phase: item.phase } : {}),
+                },
+              },
+              {
+                type: "response.output_text.delta",
+                item_id: item.id,
+                delta: item.content[0]!.text,
+              },
+              { type: "response.output_item.done", output_index, item },
+            ]
+          : [
+              {
+                type: "response.output_item.added",
+                output_index,
+                item: { type: "reasoning", id: item.id, encrypted_content: null },
+              },
+              { type: "response.output_item.done", output_index, item },
+            ],
+    ),
+    { type: "response.completed", response: { usage } },
+  ]);
 }
 
 function sseResponse(frames: Array<Record<string, unknown>>): Response {
