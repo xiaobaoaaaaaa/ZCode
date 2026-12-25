@@ -1,11 +1,11 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { TID_CHAT_ATTACHMENT_BUTTON, TID_CHAT_ATTACHMENT_MENU_ITEM } from "@zcode/shared/test-ids";
 import { clearAppData } from "#e2e/helpers/desktop-app";
 import {
   pickV4ComposerFiles,
   prepareV4ConversationE2E,
+  selectV4ComposerAttachmentAction,
   startNewV4Draft,
 } from "#e2e/helpers/v4-conversation";
 
@@ -105,7 +105,7 @@ describe("会话区 native 文件选择器附件数量边界 E2E", () => {
         { capture: true, once: true },
       );
     });
-    await clickAttachmentMenuItem();
+    await selectV4ComposerAttachmentAction();
     await assertAttachmentLimitWarningVisible(true);
     expect(
       await browser.execute(() => {
@@ -174,21 +174,6 @@ async function createFixtureFiles(root: string) {
 
 function fixturePath(root: string, filename: string) {
   return join(root, filename);
-}
-
-async function clickAttachmentMenuItem() {
-  const trigger = await $(`[data-testid="${TID_CHAT_ATTACHMENT_BUTTON}"]`);
-  await trigger.waitForClickable({
-    timeout: 15000,
-    timeoutMsg: "附件菜单按钮没有出现",
-  });
-  await trigger.click();
-  const menuItem = await $(`[data-testid="${TID_CHAT_ATTACHMENT_MENU_ITEM}"]`);
-  await menuItem.waitForClickable({
-    timeout: 10000,
-    timeoutMsg: "附件菜单项没有出现",
-  });
-  await menuItem.click();
 }
 
 async function assertComposerAttachments(
@@ -269,15 +254,16 @@ async function getAttachmentDomSnapshot() {
 }
 
 async function getAttachmentLimitWarningSnapshot() {
-  return browser.execute(() => {
+  return browser.execute((limit) => {
     const candidates = Array.from(
       document.querySelectorAll<HTMLElement>("#zcode-toast-host .rounded-2xl"),
     );
     const warning = candidates.find((element) => {
       const text = element.innerText.replace(/\u00a0/g, " ");
+      // 旧探针仍匹配 8 个附件的文案，实际提示由当前用例验证的限额决定。
       return (
-        text.includes("最多只能添加 8 个附件") ||
-        text.includes("You can attach up to 8 attachments")
+        text.includes(`最多只能添加 ${limit} 个附件`) ||
+        text.includes(`You can attach up to ${limit} attachments`)
       );
     });
     return {
@@ -290,7 +276,7 @@ async function getAttachmentLimitWarningSnapshot() {
         warning.getBoundingClientRect().bottom <= window.innerHeight,
       ),
     };
-  });
+  }, ATTACHMENT_LIMIT);
 }
 
 function containsAll(value: string, expected: string[]) {

@@ -1,3 +1,4 @@
+import { supportsOpenAiAstraAudioRoute } from "@zcode/adapters/model";
 import { ModelErrorCode, ModelProtocolError } from "@zcode/contracts";
 import {
   normalizeModelSelection,
@@ -196,7 +197,10 @@ function toModelOption(provider: Provider, model: ProviderModel): ZCodeModelOpti
       defaultLevel: reasoning.values.at(-1),
     },
     properties: {
-      inputFormat: properties.inputFormat,
+      inputFormat: /(?:^|\/)gpt-6\.3-astra$/u.test(model.modelId) &&
+        !supportsOpenAiAstraAudioRoute(provider.config, model.modelId)
+        ? { ...properties.inputFormat, supportsAudio: false }
+        : properties.inputFormat,
       outputFormat: properties.outputFormat,
     },
   };

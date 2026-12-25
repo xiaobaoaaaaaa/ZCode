@@ -22,7 +22,12 @@ export function resolvedPlaceholderAttachment(
         : "text/plain");
   const safeOriginalRef = safeAttachmentOriginalRef(attachment);
   return {
-    contentBlock: { type: "text", text: `[Attached ${mime}: ${placeholder}]` },
+    contentBlock: {
+      type: "text",
+      text: attachment.type === "audio"
+        ? `[Audio not sent: ${placeholder} (${errorCode}). Use a valid MP3 or WAV up to 20 MiB.]`
+        : `[Attached ${mime}: ${placeholder}]`,
+    },
     filename: options.filename,
     metadata: {
       errorCode,
@@ -37,7 +42,7 @@ export function resolvedPlaceholderAttachment(
     // 把 base64 正文落入 session。PDF 不得把 data URL 写入 part.data；可恢复的 artifact
     // URI 仍保留，便于后续诊断和按既定授权路径重试。
     url:
-      attachment.type === "video" || attachment.type === "pdf"
+      attachment.type === "video" || attachment.type === "pdf" || attachment.type === "audio"
         ? attachment.content?.startsWith("zcode-artifact://")
           ? attachment.content
           : (attachment.path ??

@@ -27,10 +27,8 @@ export function projectInputHistoryAttachments(
 ): InputHistoryAttachment[] | undefined {
   const projected: InputHistoryAttachment[] = [];
   for (const attachment of attachments ?? []) {
-    // TurnAttachment 新增 video 后曾直接扩大 legacy InputHistory contract；
-    // 这里显式投影该端口真正支持的类型，避免类型契约与存储行为分裂。PDF 已加入该端口，
-    // 以便 input history 也保留 durable artifact ref。
-    if (attachment.type === "video") continue;
+    // legacy InputHistory 只支持既有类型。原始音视频由会话附件保存，不走会重新读入正文的命令历史。
+    if (attachment.type === "video" || attachment.type === "audio") continue;
     projected.push({
       type: attachment.type,
       ...(attachment.path !== undefined ? { path: attachment.path } : {}),

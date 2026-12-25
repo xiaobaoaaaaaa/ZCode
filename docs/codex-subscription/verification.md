@@ -70,3 +70,7 @@
 相同账号、Astra 模型及 low 请求下，执行头 0.159.0 返回 HTTP 400 / model_not_found，仅将 version 改为 0.171.0 即获 response.completed。Astra 的 Responses 接口拒绝 ultra，并明确接受 max；Astra 与 Sol 的 max 实测均成功。当前正式实现从 OpenAI 的 npm 元数据取得 0.174.0，使用本机 ZCode 绑定账号、有效模型配置、请求级鉴权与正式 SDK，以 Astra / max 正确识别仓库的红色图片。前述六档模拟结果由该验收更新为五档。
 
 浏览器与服务场景验证目录和执行统一版本、缓存、显式刷新、网络失败、预发布过滤、Host 重启及无缓存回退。目录、上下文和思考档位的校准与自动获取客户端版本是独立行为。
+
+## 2026-12-25 GPT‑6.3 Astra 原始音频
+
+协议依据见[订阅规格](spec.md#gpt63-astra-原始音频)。CLI 使用合成录音、本地 Responses/SSE 和合成账号鉴权，验证实际请求体、附件与 `Read` 路径、冷恢复、compact 以及同名网关隔离。完整验收状态见[会话覆盖矩阵 AU04](../testing/conversation-session-e2e-coverage-matrix.md#astra-原始音频-au)；本轮未实测真实 Codex 订阅。

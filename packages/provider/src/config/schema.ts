@@ -136,9 +136,23 @@ const subscriptionRules: ModelConfigRule[] = (
   }),
 }));
 
+const subscriptionAstraAudioRule: ModelConfigRule = {
+  type: "provider-site",
+  apiTypeMatch: "openai-responses",
+  baseUrlMatch: String.raw`https://chatgpt\.com/backend-api/codex`,
+  modelMatch: String.raw`gpt-6\.3-astra`,
+  config: ModelConfig.fromData({
+    properties: { inputFormat: { supportsImage: true, supportsAudio: true } },
+  }),
+};
+
 /** 远端整份 Active 可替代安装包的 Built-in。在快照中补入订阅规则，保留磁盘内容与修订号的对应关系。 */
 export function withCodexSubscriptionDefaults(builtin: ModelConfigRules): ModelConfigRules {
-  return new ModelConfigRules([...builtin.rules(), ...subscriptionRules]);
+  return new ModelConfigRules([
+    ...builtin.rules(),
+    ...subscriptionRules,
+    subscriptionAstraAudioRule,
+  ]);
 }
 
 export function parsePersonalModelConfigRules(input: unknown): ModelConfigRules {

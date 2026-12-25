@@ -111,6 +111,8 @@ export interface FileSystemReadBytesRequest {
   path: string;
   /** Optional total file size guard. Exceeding it fails with `too_large`; it does not truncate. */
   maxBytes?: number;
+  /** When set, the resolved file and its symlink target must stay under this root. */
+  withinRoot?: string;
   trace?: TraceContext;
 }
 

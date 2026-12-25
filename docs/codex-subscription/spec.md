@@ -57,6 +57,12 @@ Host 同步账号的模型成员。Personal 客户端在读取所选 Built-in Re
 
 验收覆盖生产和测试配置、旧版同步留下的仅含 enabled 的个人规则、手动覆盖、同名公共 API 模型，以及带图片和所选思考档位的订阅请求。
 
+### GPT‑6.3 Astra 原始音频
+
+OpenAI Codex 的[模型目录](https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/models-manager/models.json#L3-L14)为精确模型 `gpt-6.3-astra` 声明 `text`、`image`、`audio`；[Responses 协议](https://github.com/openai/codex/blob/f8cc658d4616a071489aa0d2d67a04b57cb20412/codex-rs/protocol/src/models.rs#L965-L1026)定义 `input_audio` 的 inline `audio_url`。同步仍只使用账号发现的模型，不凭内置能力配置添加账号尚不可用的模型。已同步的模型使用固定 Codex Responses 站点推荐规则获得音频能力，个人模型配置仍可关闭。
+
+两条入口是手动 MP3/WAV 附件与模型 `Read`；复用 CLI session artifact、权限、预算和历史投影。音频只发往该账号现有的固定 Codex Responses 地址，不走端点改写、不跟随重定向、不自动回退到其他供应商。账号鉴权、SSE 和本地会话的所有者均不变。合成回放验证准确字节、原工具调用 ID、compact、冷恢复、同名网关隔离及不支持模型的省略；真实订阅验收需另行确认。
+
 ## 所有者与接口
 
 - Host 的 Codex subscription service 唯一管理授权过程、账号、刷新和额度；凭据复用加密 CredentialService。

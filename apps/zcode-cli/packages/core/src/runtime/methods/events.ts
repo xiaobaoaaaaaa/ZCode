@@ -1,4 +1,9 @@
-import type { WorkspaceId } from "@zcode/contracts";
+import {
+  isProviderVisibleAudioModelInputBlock,
+  slimRetainedModelRequest,
+  type ModelInputMessage,
+  type WorkspaceId,
+} from "@zcode/contracts";
 import { buildExecutionStateEntry, readRuntimeExecutionState } from "../execution-state.js";
 import {
   SESSION_ENTRY_TARGET_COMPLETION_VERIFICATION,
@@ -74,10 +79,17 @@ export function createEvent(
   payload: unknown,
   traceContext: TraceContext,
 ): SessionEvent {
-  return createSessionEvent(type, this.sessionId, payload, {
+  const event = createSessionEvent(type, this.sessionId, payload, {
     turnId: traceContext.turnId,
     traceId: traceContext.traceId,
   });
+  if (type !== SessionEventType.ModelRequest) return event;
+  const messages = (payload as { messages?: ModelInputMessage[] } | undefined)?.messages;
+  // ModelRequest 事件会被 live sink 和调试记录消费；不能等 sealed turn 淘汰才移除录音。
+  const containsAudio = messages?.some(
+    (message) => Array.isArray(message.content) && message.content.some(isProviderVisibleAudioModelInputBlock),
+  );
+  return containsAudio ? slimRetainedModelRequest(event) : event;
 }
 
 export async function appendEvent(

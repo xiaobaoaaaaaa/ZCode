@@ -100,18 +100,38 @@ export async function pickV4ComposerFiles(paths: string[]) {
     input.style.width = "1px";
     input.style.height = "1px";
     input.style.opacity = "0";
-    input.addEventListener("click", (event) => event.preventDefault(), {
-      capture: true,
-      once: true,
-    });
+    input.dataset.e2ePickerOpened = "false";
+    input.addEventListener(
+      "click",
+      (event) => {
+        input.dataset.e2ePickerOpened = "true";
+        event.preventDefault();
+      },
+      { capture: true, once: true },
+    );
   }, inputSelector);
+  await selectV4ComposerAttachmentAction();
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (selector) =>
+          document.querySelector<HTMLInputElement>(selector)?.dataset.e2ePickerOpened === "true",
+        inputSelector,
+      ),
+    { timeout: 10_000, timeoutMsg: "v4 Composer 附件菜单未打开文件选择器" },
+  );
+  await $(inputSelector).setValue(paths.join("\n"));
+}
+
+export async function selectV4ComposerAttachmentAction() {
   const trigger = await $(`[data-testid="${TID_CHAT_ATTACHMENT_BUTTON}"]`);
   await trigger.waitForClickable({ timeout: 15_000 });
   await trigger.click();
-  const menuItem = await $(`[data-testid="${TID_CHAT_ATTACHMENT_MENU_ITEM}"]`);
-  await menuItem.waitForClickable({ timeout: 10_000 });
-  await menuItem.click();
-  await $(inputSelector).setValue(paths.join("\n"));
+  // 菜单在 mousedown 时选择并卸载，WebDriver 完整点击会继续访问已失效的元素。
+  await browser.waitUntil(
+    () => browser.execute(dispatchMouseDownByExactTestId, TID_CHAT_ATTACHMENT_MENU_ITEM),
+    { timeout: 10_000, timeoutMsg: "v4 Composer 附件菜单项没有出现" },
+  );
 }
 
 interface PrepareV4ConversationE2EOptions {

@@ -7,6 +7,13 @@
 `AttachmentRef`，二者满足其一即可。只有附件的 draft、idle send、running queue 和
 query edit 都是合法输入；正文和附件同时为空时返回 `proto.invalidPayload`。
 
+## Astra 原始音频
+
+- 首版接受 MP3（`audio/mpeg`）和 WAV（`audio/wav`）。手动选择或拖入后沿用普通附件草稿与发送准入；从工作区文件树拖入仍只插入路径引用。麦克风仍为语音转文字，不发送原始录音。
+- `gpt-6.3-astra` 在两条官方 Responses 路由可接收原始音频：OpenAI API Key，以及从 ChatGPT / Codex 账号同步的模型。两者都必须使用各自的固定官方地址，且模型配置允许音频。同名第三方网关、其他模型或不兼容协议只收到明确的媒体未发送说明，不接收音频字节。不自动切换账号或路由。
+- 模型也可通过普通 `Read` 请求读取当前工作区内的 MP3/WAV；遵守现有路径解析与 `read` 权限，不因文件是音频而放宽。无权限、越界、无效、超限或失效引用不能产生成功的原始音频输入。
+- 两种入口使用同一媒体预算与持久化机制，每份录音最多 20 MiB，并受官方时长和整请求限制；本地文件、已上传附件和工具结果遵循同一投影。运行时以 session artifact 保留可恢复引用；音频字节只在模型请求链路使用。含音频的 `ModelRequest` 事件只保留请求元数据，不携带消息正文。UI 快照、远控回放和日志不保留原始录音；上游错误回显的音频 data URL 也要在诊断投影前移除。
+
 ## 状态与门禁
 
 ```text
@@ -229,6 +236,7 @@ row.attachments
     输入框不会 revoke 它，直接交给 tab，不把大视频整份读进内存。
   - 右侧面板状态只在 renderer 内存（`taskSidePaneMemory`），不落盘、不过 IPC，所以 tab 可以直接
     持有 `Blob`；关闭 tab 后随状态一起释放。
+
 - 读取来源随 tab 组件挂载创建，卸载或关闭 tab 时 abort 在途请求并 revoke objectUrl；点击方只发出
   打开意图，不持有读取状态，不加超时。
 

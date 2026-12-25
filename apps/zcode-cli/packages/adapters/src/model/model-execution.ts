@@ -16,6 +16,7 @@ import {
   type ModelOptionValues,
 } from "@zcode/model-option-map";
 import {
+  redactInlineAudioDataUrls,
   type Logger,
   type ModelId,
   type ModelProviderId,
@@ -27,7 +28,10 @@ import { withOpenRouterAttributionHeaders } from "@zcode/shared";
 import { createAnthropicCompatFetch } from "./anthropic-stream-compat.js";
 import { createModelRequestSecurityState } from "./request-security-edition/index.js";
 import type { ModelRequestSecurityState, ModelRequestSecurityPort } from "./request-security.js";
-import { createOpenAIResponsesJsonCompatFetch } from "./openai-responses-json-compat.js";
+import {
+  createOpenAIResponsesAudioFetch,
+  createOpenAIResponsesJsonCompatFetch,
+} from "./openai-responses-json-compat.js";
 import { createModelOptionMapFetch, type RawRequestBodyCapture } from "./model-option-map-fetch.js";
 import { createNetworkProxyFetch } from "../network/proxy-fetch.js";
 import { createProviderEndpointRoutingFetch } from "./provider-endpoint-routing-fetch.js";
@@ -48,7 +52,32 @@ const OPENAI_ENCRYPTED_REASONING_INCLUDE = "reasoning.encrypted_content";
 
 export type EnvRecord = Record<string, string | undefined>;
 
+export function supportsOpenAiAstraAudioRoute(
+  config: RegistryProviderConfig,
+  modelId: string,
+): boolean {
+  return resolveOpenAiAstraAudioEndpoint(config, modelId) !== undefined;
+}
+
+function resolveOpenAiAstraAudioEndpoint(
+  config: RegistryProviderConfig,
+  modelId: string,
+): string | undefined {
+  if (modelId !== "gpt-6.3-astra" || config.api.type !== "openai-responses") return undefined;
+  if (config.access.type === "codex-account" && config.api.baseUrl === CODEX_RESPONSES_BASE_URL) {
+    return `${CODEX_RESPONSES_BASE_URL}/responses`;
+  }
+  if (
+    config.access.type === "api-key" &&
+    /^https:\/\/api\.openai\.com\/v1\/?$/.test(config.api.baseUrl)
+  ) {
+    return "https://api.openai.com/v1/responses";
+  }
+  return undefined;
+}
+
 interface AiSdkProviderConfig {
+  audioResponsesUrl?: string;
   access: RegistryProviderConfig["access"];
   kind: AiSdkProviderKind;
   apiKey?: string;
@@ -89,6 +118,7 @@ export interface AiSdkResolvedModel {
   providerKind: AiSdkProviderKind;
   providerOptions?: Record<string, unknown>;
   rawRequestBodyCapture?: RawRequestBodyCapture;
+  nativeAudioInput?: boolean;
   requestObservations?: ModelRequestSecurityPort;
   /** 每次 resolveRequest 独立持有，不能跨并发请求或重试共享。 */
   streamTiming?: { firstContentAt?: number };
@@ -210,6 +240,7 @@ export class AiSdkModelExecution {
     readonly providerId: string;
     readonly modelId: string;
     readonly providerConfig: RegistryProviderConfig;
+    readonly supportsAudioInput?: boolean;
     readonly supportsJsonSchemaOutput: boolean;
     readonly optionSpecs: {
       readonly reasoningLevel: { readonly map: string };
@@ -230,9 +261,16 @@ export class AiSdkModelExecution {
     readonly providerId: string;
     readonly modelId: string;
     readonly providerConfig: RegistryProviderConfig;
+    readonly supportsAudioInput?: boolean;
     readonly supportsJsonSchemaOutput: boolean;
   }): AiSdkModelSnapshot {
     const configuredProvider = toAiSdkProviderConfig(input.providerId, input.providerConfig);
+    if (input.supportsAudioInput) {
+      configuredProvider.audioResponsesUrl = resolveOpenAiAstraAudioEndpoint(
+        input.providerConfig,
+        input.modelId,
+      );
+    }
     // 重构后模型 SDK 曾只接到用户 Header，漏掉版本和站点归因；在公共绑定边界恢复，
     // 不依赖签名成功，不给各业务重复补头，也不修改 Provider 或已绑定 Model 的配置。
     configuredProvider.headers = mergeModelRequestHeaders(
@@ -285,6 +323,7 @@ export class AiSdkModelExecution {
       providerKind: providerConfig.kind,
       providerOptions: withProtocolReplayOptions(providerConfig, optionMaps, optionValues),
       rawRequestBodyCapture,
+      nativeAudioInput: providerConfig.audioResponsesUrl !== undefined,
       requestObservations: this.requestSecurity,
       streamTiming,
     };
@@ -309,25 +348,34 @@ export class AiSdkModelExecution {
       providerId,
     );
     // ID 属于当前 attempt，不能放入按 Provider 缓存的 transport，避免切换账号后串用。
-    const providerTransport = this.endpointRoutingPort && providerConfig.access.type !== "codex-account"
-      ? createProviderEndpointRoutingFetch({
-          fetch: networkTransport,
-          routingPort: this.endpointRoutingPort,
-          apiKeyId,
-        })
-      : networkTransport;
-    const requestTransport = this.requestSecurity.protectTransport({
-      providerId,
-      providerConfig,
-      transport: providerTransport,
-    });
-    const fetch = createProviderBusinessErrorFetch({
-      fetch: requestTransport,
-      providerId,
-      providerKind: providerConfig.kind,
-      streamTiming,
-    });
-    const compatibleFetch = providerConfig.access.type === "codex-account" ? createCodexResponsesFetch(fetch) : fetch;
+    const providerTransport =
+      this.endpointRoutingPort && providerConfig.access.type !== "codex-account"
+        ? createProviderEndpointRoutingFetch({
+            fetch: networkTransport,
+            routingPort: this.endpointRoutingPort,
+            apiKeyId,
+          })
+        : networkTransport;
+    const createRequestFetch = (transport: ProviderFetch) =>
+      createProviderBusinessErrorFetch({
+        fetch: this.requestSecurity.protectTransport({ providerId, providerConfig, transport }),
+        providerId,
+        providerKind: providerConfig.kind,
+        streamTiming,
+      });
+    const fetch = createRequestFetch(providerTransport);
+    const regularFetch =
+      providerConfig.access.type === "codex-account" ? createCodexResponsesFetch(fetch) : fetch;
+    // Codex 音频仍走订阅包装，保留强制 SSE 和请求字段归一化；API Key 音频绕开端点改写。
+    const compatibleFetch = providerConfig.audioResponsesUrl
+      ? createOpenAIResponsesAudioFetch(
+          regularFetch,
+          providerTransport === networkTransport
+            ? regularFetch
+            : createRequestFetch(networkTransport),
+          providerConfig.audioResponsesUrl,
+        )
+      : regularFetch;
     const optionFetch =
       optionMaps && optionValues
         ? createModelOptionMapFetch({
@@ -477,6 +525,7 @@ function withProtocolReplayOptions(
     openai: {
       ...asRecord(providerOptions?.openai),
       store: false,
+      ...(providerConfig.audioResponsesUrl ? { passThroughUnsupportedFiles: true } : {}),
       ...(asRecord(optionFragment.reasoning)
         ? { include: [OPENAI_ENCRYPTED_REASONING_INCLUDE] }
         : {}),
@@ -1283,7 +1332,8 @@ function normalizeProviderMessage(value: unknown): string | undefined {
     return undefined;
   }
 
-  const normalized = value.trim().replace(/\s+/g, " ");
+  // 上游错误可能回显录音；必须先移除 data URL，再生成面向客户端的错误摘要。
+  const normalized = redactInlineAudioDataUrls(value).trim().replace(/\s+/g, " ");
   if (normalized.length === 0) {
     return undefined;
   }
@@ -1344,10 +1394,11 @@ function copyScalar(
   key: string,
 ): void {
   const value = source[key];
-  if (
+  if (typeof value === "string") {
+    target[key] = redactInlineAudioDataUrls(value);
+  } else if (
     value === undefined ||
     value === null ||
-    typeof value === "string" ||
     typeof value === "number" ||
     typeof value === "boolean"
   ) {

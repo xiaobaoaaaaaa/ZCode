@@ -1,3 +1,4 @@
+import { isAudioInputMimeType } from "@zcode/contracts";
 import type {
   AttachmentRef,
   FilePart,
@@ -34,8 +35,13 @@ export async function filePartToContentBlock(
     };
   }
 
-  // 增加 video 时曾把原有 PDF allowlist 泛化为所有非文本 MIME，
-  // 导致 audio 等未支持类型在冷恢复后意外变成 provider file 输入。
+  // 只恢复持久化时已确认为模型输入的音频，不提升旧版普通二进制附件。
+  if (isAudioInputMimeType(part.mime) && part.metadata?.recoverability === "provider_ready" && dataUrl) {
+    return {
+      type: "file", mediaType: part.mime, name: part.filename, dataUrl,
+      source: { ...source, id: `native-audio-${part.id}` },
+    };
+  }
   if (isPdfMime(part.mime) && dataUrl) {
     return {
       type: "file",

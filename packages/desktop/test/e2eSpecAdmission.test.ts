@@ -178,6 +178,16 @@ describe("desktop E2E environment-gated formal spec admission", () => {
     expect(readBudget(["smoke.test.ts"])).toBe(120_000);
   });
 
+  it("keeps the Astra audio cold restart within the declared five-minute budget", async () => {
+    const { readBudget, applyWorkerBudget } = await loadMochaTimeoutConfig();
+    const spec =
+      "./test/e2e/conversation-session/attachments/manual-review/pending/conversation-session-astra-audio.test.ts";
+    expect(readBudget([spec])).toBe(300_000);
+    const config = { mochaOpts: { timeout: readBudget(["./test/e2e/**/*.test.ts"]) } };
+    applyWorkerBudget(config, [resolve("packages/desktop", spec)]);
+    expect(config.mochaOpts.timeout).toBe(300_000);
+  });
+
   it("applies actual worker budgets when macOS CI keeps its formal globs", async () => {
     // GitLab 构建图测试核对这组原样入参；公开准入测试不依赖闭源 CI YAML。
     const patterns = [

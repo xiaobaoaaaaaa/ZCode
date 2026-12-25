@@ -162,10 +162,19 @@ export class AiSdkModelAdapter {
       providerId: options.providerId,
       modelId: options.modelId,
       providerConfig: options.providerConfig,
+      supportsAudioInput: options.modelConfig.properties.inputFormat.supportsAudio,
       supportsJsonSchemaOutput: options.modelConfig.properties.supportsJsonSchemaOutput,
       optionSpecs: options.modelConfig.optionSpecs,
     });
-    const properties = options.modelConfig.properties;
+    const configuredProperties = options.modelConfig.properties;
+    const audioRoute = boundResolution.resolved.nativeAudioInput === true;
+    const properties =
+      /(?:^|\/)gpt-6\.3-astra$/u.test(options.modelId) && !audioRoute
+        ? {
+            ...configuredProperties,
+            inputFormat: { ...configuredProperties.inputFormat, supportsAudio: false },
+          }
+        : configuredProperties;
     const resolved = {
       ...boundResolution.resolved,
       properties,
@@ -296,10 +305,13 @@ export class AiSdkModelAdapter {
           });
     };
     return createModel({
-      requestCapabilities: resolveModelRequestCapabilities(
-        options.providerConfig.api.type,
-        options.providerConfig.access,
-      ),
+      requestCapabilities: {
+        ...resolveModelRequestCapabilities(
+          options.providerConfig.api.type,
+          options.providerConfig.access,
+        ),
+        ...(audioRoute && properties.inputFormat.supportsAudio ? { nativeAudioInput: true } : {}),
+      },
       providerId: resolved.providerId,
       modelId: resolved.modelId,
       displayName: options.displayName,

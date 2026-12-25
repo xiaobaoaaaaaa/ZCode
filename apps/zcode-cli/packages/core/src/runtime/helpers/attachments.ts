@@ -144,6 +144,12 @@ async function resolveTurnAttachment(
     });
   }
   if (attachment.content) {
+    if (attachment.type === "audio" && !isDataOrArtifactUrl(attachment.content)) {
+      return resolvedPlaceholderAttachment(attachment, attachment.filename ?? "audio", "attachment_audio_invalid", {
+        filename: attachment.filename,
+        mime: attachment.mimeType,
+      });
+    }
     if (attachment.type === "pdf" && !isDataOrArtifactUrl(attachment.content)) {
       // PDF 曾沿用普通 file 的 inline 文本分支，损坏或伪造的正文会被 UTF-8
       // 解码后送进 provider；PDF 必须只接受 data URL 或 artifact URI，并在请求前明确降级。
@@ -175,7 +181,7 @@ async function resolveTurnAttachment(
 
   const fileSystemPort = options.fileSystemPort;
   if (attachment.path && fileSystemPort) {
-    if (attachment.type === "image" || attachment.type === "video" || attachment.type === "pdf") {
+    if (attachment.type === "image" || attachment.type === "video" || attachment.type === "pdf" || attachment.type === "audio") {
       return await resolveLocalMediaAttachment(attachment, index, {
         ...options,
         fileSystemPort,

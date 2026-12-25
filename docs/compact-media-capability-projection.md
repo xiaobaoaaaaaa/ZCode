@@ -8,6 +8,11 @@
 投影，但此前没有执行媒体能力投影，因此 text-only 模型会在收到历史媒体块时以
 `invalid_model_request` 失败。
 
+## Astra 音频
+
+- 普通轮次和 compact 使用相同的音频能力检查：只有执行模型为 `gpt-6.3-astra`、模型配置允许音频、实际路由为官方 OpenAI API Key Responses 或官方 Codex 账号 Responses 时，保留 MP3/WAV 的原始音频；其他目标用明确的文本引用替换。模型切换和冷恢复不改写原 artifact。
+- 整请求预算统计用户附件、工具结果和可见历史中的已解码音频。超限不得继续向上游发出同一批字节或将省略的音频报告为已发送；提示缩小、拆分或减少录音。工具结果的音频仍遵守工具结果批次顺序，不改变 compact 的 owner 或 ACK 语义。
+
 ## 语义
 
 ```text

@@ -5,11 +5,12 @@
 //    - 图片：content 直接携带 URI，core 的 attachment-artifacts 解析链在模型请求时
 //      读回 data URL（与 externalizePromptAttachments 的产物同形，不在这里内联解码，
 //      避免大图在命令层放大内存）。
-//    - PDF：保留 URI 交给 core 的 PDF resolver；其他非图片：读回 artifact 并按旧
+//    - 原生 PDF、视频、音频保留 URI，交给 core 媒体 resolver；其余读回 artifact 并按旧
 //      decodeTextProtocolAttachment 语义解成 ≤64KiB 文本
 //      内容（超限/解不开 → 只保留展示元信息，不伪造内容）。
 // 2. 本地路径 ref（desktop 直传绝对路径）——按旧 mapProtocolPromptAttachment 的
 //    localPath 分支映射为 path 引用，core 已有读取阈值与降级策略。
+import { inferAudioMimeFromPath } from "@zcode/contracts";
 import type { TurnAttachment } from "@zcode/core";
 import type { AttachmentRef } from "@zcode/shared/zcode-protocol-v4";
 import type { ZCodeApp } from "../../app/types.js";
@@ -61,7 +62,18 @@ function decodeDataUrlText(content: string): string | undefined {
 
 async function mapAttachmentRef(app: ZCodeApp, ref: AttachmentRef): Promise<TurnAttachment> {
   const displayMeta = displayMetaOf(ref);
-  if (!isUriAttachmentRef(ref.ref)) {
+  const uriRef = isUriAttachmentRef(ref.ref);
+  const audioMime = ref.sourceKind ? undefined : inferAudioMimeFromPath(ref.fileName);
+  if (audioMime) {
+    // 音频 artifact 和本地路径交给 core 限量校验，不能落入通用 UTF-8 解码。
+    return {
+      ...displayMeta,
+      ...(uriRef ? { content: ref.ref, path: ref.fileName } : { path: ref.ref }),
+      type: "audio",
+      mimeType: audioMime,
+    };
+  }
+  if (!uriRef) {
     // 本地路径引用：交给 core 的文件/图片读取链路（阈值与降级已内建）。
     if (isVideoRef(ref)) {
       return { path: ref.ref, type: "video", ...displayMeta };

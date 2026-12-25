@@ -1,5 +1,5 @@
 {
-  "revision": 54,
+  "revision": 55,
   "members": { "openai": ["gpt-6.3-astra"] },
   "modelApiRules": [
     {
@@ -8,7 +8,7 @@
       "config": {
         "properties": {
           "contextWindow": 1050000,
-          "inputFormat": { "supportsImage": true },
+          "inputFormat": { "supportsImage": true, "supportsAudio": true },
           "supportsJsonSchemaOutput": true
         },
         "optionSpecs": {

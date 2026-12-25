@@ -64,6 +64,28 @@ describe("Node file and context adapters", () => {
     }
   });
 
+  it("restricts bounded binary reads to the resolved workspace root", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "zcode-fs-binary-root-"));
+    const workspace = join(dir, "workspace");
+    const sibling = join(dir, "outside");
+    const direct = join(workspace, "recording.wav");
+    const linked = join(workspace, "linked");
+    const bytes = Buffer.from([1, 2, 3]);
+    const fs = createNodeFileSystemAdapter();
+
+    try {
+      await Promise.all([mkdir(workspace), mkdir(sibling)]);
+      await Promise.all([writeFile(direct, bytes), writeFile(join(sibling, "recording.wav"), bytes)]);
+      await symlink(sibling, linked, process.platform === "win32" ? "junction" : "dir");
+      await expect(fs.readBinaryFile({ path: direct, withinRoot: workspace, maxBytes: 3 }))
+        .resolves.toMatchObject({ bytesRead: 3 });
+      await expect(fs.readBinaryFile({ path: join(linked, "recording.wav"), withinRoot: workspace, maxBytes: 3 }))
+        .rejects.toMatchObject({ code: "permission_denied" });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
   it("reads and atomically writes text files through FileSystemPort", async () => {
     const dir = await mkdtemp(join(tmpdir(), "zcode-fs-port-"));
     const path = join(dir, "nested", "file.txt");

@@ -1,3 +1,4 @@
+import { redactInlineAudioDataUrls } from "@zcode/contracts";
 import { sanitizeModelNetworkHeaders } from "./runner-network-headers.js";
 
 export function sanitizeModelIODebugRecord(
@@ -5,7 +6,7 @@ export function sanitizeModelIODebugRecord(
 ): Record<string, unknown> {
   const request = sanitizeModelIOSectionHeaders(asRecord(record.request));
   const response = sanitizeModelIOSectionHeaders(asRecord(record.response));
-  return redactModelIOImageAndVideoData({
+  return redactModelIOMediaData({
     ...record,
     ...(request ? { request } : {}),
     ...(response ? { response } : {}),
@@ -32,9 +33,13 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 // 内部 dataUrl、AI SDK image/file 与 provider wire 的媒体键名不同，
 // 分散在调用方脱敏会遗漏 image/video 形态；统一在 model-I/O 落盘边界递归处理。
-function redactModelIOImageAndVideoData(value: unknown): unknown {
+function redactModelIOMediaData(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map((item) => redactModelIOImageAndVideoData(item));
+    return value.map((item) => redactModelIOMediaData(item));
+  }
+  if (typeof value === "string") {
+    // SDK 有时返回序列化的请求体，不能只匹配独立字段开头的 data URL。
+    return redactInlineAudioDataUrls(value);
   }
   if (!value || typeof value !== "object") {
     return value;
@@ -47,21 +52,21 @@ function redactModelIOImageAndVideoData(value: unknown): unknown {
         ? record.mediaType
         : undefined;
   const rawDataKey = record.type === "image" ? "image" : "data";
-  const isRawImageOrVideo = isImageOrVideoMimeType(rawDataMediaType);
+  const isRawPrivateMedia = isPrivateMediaMimeType(rawDataMediaType);
   const result: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(record)) {
     if (typeof child === "string") {
       const dataUrlMimeType = readDataUrlMimeType(child);
-      if (isImageOrVideoMimeType(dataUrlMimeType)) {
+      if (isPrivateMediaMimeType(dataUrlMimeType)) {
         result[key] = `[${key} omitted from model-io: ${dataUrlMimeType}, ${child.length} chars]`;
         continue;
       }
-      if (key === rawDataKey && isRawImageOrVideo) {
+      if (key === rawDataKey && isRawPrivateMedia) {
         result[key] = `[${key} omitted from model-io: ${rawDataMediaType}, ${child.length} chars]`;
         continue;
       }
     }
-    result[key] = redactModelIOImageAndVideoData(child);
+    result[key] = redactModelIOMediaData(child);
   }
   return result;
 }
@@ -71,8 +76,10 @@ function readDataUrlMimeType(dataUrl: string): string {
   return match?.[1] ?? "unknown";
 }
 
-function isImageOrVideoMimeType(mimeType: string | undefined): boolean {
+function isPrivateMediaMimeType(mimeType: string | undefined): boolean {
   // MIME type 大小写不敏感，直接比较会让非规范大小写绕过日志脱敏。
   const normalized = mimeType?.trim().toLowerCase();
-  return normalized?.startsWith("image/") === true || normalized?.startsWith("video/") === true;
+  return normalized?.startsWith("image/") === true ||
+    normalized?.startsWith("video/") === true ||
+    normalized?.startsWith("audio/") === true;
 }

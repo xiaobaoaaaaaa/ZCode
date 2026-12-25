@@ -65,6 +65,7 @@ export function projectMessagesForInputFormat(
     inputFormat.supportsImage &&
     inputFormat.supportsPdf &&
     inputFormat.supportsVideo &&
+    inputFormat.supportsAudio &&
     !messages.some(hasPdfOverPageLimit)
   ) {
     return {

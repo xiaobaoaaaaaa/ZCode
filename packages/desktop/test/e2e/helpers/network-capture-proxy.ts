@@ -109,6 +109,7 @@ interface StartNetworkCaptureProxyOptions {
   recordResponseChunkTimeline?: boolean;
   responseMocks?: readonly E2ENetworkCaptureResponseMock[];
   requestRedirects?: readonly { host: string; path: string; targetUrl: string }[];
+  rejectUnmatchedRequests?: boolean;
 }
 
 export interface E2ENetworkCaptureResponseMock {
@@ -277,6 +278,13 @@ export async function startE2ENetworkCaptureProxy(
       serveResponseMock(ctx, record, mockResponse);
       return;
     }
+    if (options.rejectUnmatchedRequests) {
+      serveResponseMock(ctx, record, {
+        statusCode: 502,
+        body: '{"error":"No local E2E response matched"}',
+      });
+      return;
+    }
 
     callback();
   });
@@ -368,7 +376,7 @@ export async function startE2ENetworkCaptureProxy(
   function serveResponseMock(
     ctx: IContext,
     record: MutableCaptureRecord,
-    mock: E2ENetworkCaptureResponseMock,
+    mock: Omit<E2ENetworkCaptureResponseMock, "host" | "method" | "path">,
   ) {
     const requestChunks: Buffer[] = [];
     let requestBodyBytes = 0;

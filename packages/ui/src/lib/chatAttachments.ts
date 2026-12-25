@@ -72,6 +72,9 @@ const TYPESCRIPT_SOURCE_EXTENSION = /\.[cm]?ts$/iu;
 function normalizeComposerMimeType(mimeType: string, filename: string): string {
   const normalized = mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
   if (normalized === PDF_MIME_TYPE) return PDF_MIME_TYPE;
+  const inferred = inferAttachmentMimeType(filename);
+  // 系统 MIME 表可能把 WAV 标为 audio/x-wav 或通用二进制；预传需要使用稳定的类型。
+  if (inferred === "audio/wav" || inferred === "audio/mpeg") return inferred;
   if (normalized.startsWith("video/") && TYPESCRIPT_SOURCE_EXTENSION.test(filename)) {
     return inferAttachmentMimeType(filename);
   }

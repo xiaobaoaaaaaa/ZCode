@@ -6,6 +6,28 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordStreamTextDebug } from "../src/model/runner-debug.js";
+import { ProviderBusinessError, readProviderBusinessFailureFromBody } from "../src/model/model-execution.js";
+import { DefaultLogRedactor, serializeLogError } from "../src/logging/serialize.js";
+
+it("redacts audio echoed by a provider error before publishing diagnostics or writing logs", () => {
+  const payload = "UklGRkVjaG9GaXh0dXJl";
+  const message = `Recording is invalid: data:audio/wav;base64,${payload}`;
+  const body = { error: { code: "invalid_request_error", message } };
+  const failure = readProviderBusinessFailureFromBody(body);
+  expect(failure).toMatchObject({ providerCode: "invalid_request_error" });
+  expect(JSON.stringify(failure).includes(payload)).toBe(false);
+  const error = new ProviderBusinessError({
+    providerId: "audio-fixture",
+    providerKind: "openai",
+    providerMessage: message,
+    statusCode: 400,
+  });
+  expect(error.message).toContain("Recording is invalid");
+  expect(error.message.includes(payload)).toBe(false);
+  const rawError = new Error(message);
+  const log = new DefaultLogRedactor().redact(serializeLogError(rawError, true));
+  expect(JSON.stringify(log).includes(payload)).toBe(false);
+});
 import type {
   AiSdkModelTextRequest,
   AiSdkStreamTextOptions,
@@ -126,6 +148,21 @@ describe("model-io media dataUrl redaction", () => {
     expect(fileText).not.toContain(dataUrlPayload);
     expect(fileText).not.toContain(sdkPayload);
     expect(fileText).not.toContain(providerPayload);
+  });
+
+  it("redacts native audio from SDK file parts and serialized Responses request bodies", async () => {
+    const sdkPayload = "UklGRkZha2VTZGs=";
+    const wirePayload = "UklGRkZha2VXaXJl";
+    const fileText = await writeAndReadMessage("audio", {
+      sdkMessages: [{ role: "user", content: [{ type: "file", mediaType: "audio/wav", data: sdkPayload }] }],
+      providerBody: JSON.stringify({
+        input: [{ role: "user", content: [{ type: "input_audio", audio_url: `data:audio/wav;base64,${wirePayload}` }] }],
+      }),
+    });
+
+    expect(fileText).toContain("input_audio");
+    expect(fileText).not.toContain(sdkPayload);
+    expect(fileText).not.toContain(wirePayload);
   });
 
   it("redacts OpenAI video_url data URLs from the provider request body", async () => {

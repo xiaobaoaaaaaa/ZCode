@@ -10,13 +10,75 @@ import {
   READ_PDF_NATIVE_MAX_PAGES,
 } from "../tools/read-pdf.js";
 
-export type UnsupportedModelInputMediaKind = "image input" | "PDF input" | "video input";
+export const MAX_AUDIO_INPUT_BYTES = 20 * 1024 * 1024;
+export const MAX_TOTAL_AUDIO_INPUT_BYTES = 64 * 1024 * 1024;
+export type AudioInputMimeType = "audio/mpeg" | "audio/wav";
+
+export function inferAudioMimeFromPath(path: string): AudioInputMimeType | undefined {
+  if (/\.mp3$/iu.test(path)) return "audio/mpeg";
+  if (/\.wav$/iu.test(path)) return "audio/wav";
+  return undefined;
+}
+
+export function isAudioInputMimeType(mime: string): mime is AudioInputMimeType {
+  return mime === "audio/mpeg" || mime === "audio/wav";
+}
+
+/** 只校验容器格式与本地预算；音频解码和录音时长由模型 API 校验。 */
+export function isValidAudioInput(bytes: Uint8Array, mime: AudioInputMimeType): boolean {
+  if (bytes.length > MAX_AUDIO_INPUT_BYTES) return false;
+  if (mime === "audio/wav") {
+    if (bytes.length < 44 || String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
+        String.fromCharCode(...bytes.subarray(8, 12)) !== "WAVE") return false;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const end = view.getUint32(4, true) + 8;
+    if (end > bytes.length) return false;
+    let hasFormat = false;
+    let hasData = false;
+    for (let offset = 12; offset + 8 <= end;) {
+      const chunk = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+      const size = view.getUint32(offset + 4, true);
+      offset += 8;
+      if (offset + size > end) return false;
+      if (chunk === "fmt " && size >= 16) hasFormat = true;
+      if (chunk === "data" && size > 0) hasData = true;
+      offset += size + (size % 2);
+    }
+    return hasFormat && hasData;
+  }
+
+  // MP3 允许前置 ID3v2 标签，但只有标签、不含音频帧的文件不能算成功。
+  let offset = 0;
+  if (bytes.length >= 10 && String.fromCharCode(...bytes.subarray(0, 3)) === "ID3") {
+    if (bytes.subarray(6, 10).some((byte) => byte > 127)) return false;
+    offset = 10 + bytes.subarray(6, 10).reduce((size, byte) => size * 128 + byte, 0);
+    if (bytes[3] === 4 && (bytes[5]! & 0x10) !== 0) offset += 10;
+  }
+  if (offset + 4 >= bytes.length) return false;
+  const flags = bytes[offset + 1]!;
+  const rate = bytes[offset + 2]!;
+  return bytes[offset] === 0xff && (flags & 0xe0) === 0xe0 && (flags & 0x18) !== 0x08 &&
+    (flags & 0x06) === 0x02 && (rate & 0xf0) !== 0xf0 && (rate & 0x0c) !== 0x0c;
+}
+
+export function redactInlineAudioDataUrls(value: string): string {
+  return value.replace(/data:audio\/[\w.+-]+;base64,[A-Za-z0-9+/=]+/gi, "[audio data omitted]");
+}
+
+export function isProviderVisibleAudioModelInputBlock(
+  block: ModelMessageContentBlock,
+): block is ModelFileContentBlock & { mediaType: AudioInputMimeType; dataUrl: string } {
+  return block.type === "file" && isAudioInputMimeType(block.mediaType) && Boolean(block.dataUrl);
+}
+
+export type UnsupportedModelInputMediaKind = "image input" | "PDF input" | "video input" | "audio input";
 
 export function isProviderVisibleModelInputMediaBlock(block: ModelMessageContentBlock): boolean {
   return (
     block.type === "image" ||
     isProviderVisiblePdfModelInputBlock(block) ||
-    isProviderVisibleVideoModelInputBlock(block)
+    isProviderVisibleVideoModelInputBlock(block) ||
+    isProviderVisibleAudioModelInputBlock(block)
   );
 }
 
@@ -51,6 +113,9 @@ export function getUnsupportedModelInputMediaKind(
   }
   if (isProviderVisibleVideoModelInputBlock(block) && !inputFormat.supportsVideo) {
     return "video input";
+  }
+  if (isProviderVisibleAudioModelInputBlock(block) && !inputFormat.supportsAudio) {
+    return "audio input";
   }
   return undefined;
 }

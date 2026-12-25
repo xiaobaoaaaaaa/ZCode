@@ -4,6 +4,33 @@
 
 # Conversation Session E2E Coverage Matrix
 
+## Astra 原始音频 AU
+
+| ID   | 验收入口                                              | 状态    |
+| ---- | ----------------------------------------------------- | ------- |
+| AU01 | 桌面 V4 附件发送、冷恢复与 CLI provider wire          | covered |
+| AU02 | 桌面 `Read` 调用与 CLI tool-result `input_audio` 顺序 | covered |
+| AU03 | CLI 权限、限额、不支持模型、compact、V4 回放隐私     | partial |
+| AU04 | 桌面账号同步与原始音频；CLI 的 Codex 鉴权、`Read`、冷恢复与 compact | covered |
+
+2026-12-25 Windows Desktop replay：AU01/AU02 候选 1/1 通过。附件菜单选取 WAV、仅提示路径触发 `Read` 读取 MP3，核对实际 Responses 请求的 MIME、字节、原工具调用 ID 和媒体顺序；删除两个源文件并重启 Electron 后，原会话仍可发送两段音频。产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-133518-236`（`test-results.ndjson`、`astra-audio-wire.json`）。同一运行的两份归档运行时日志均不含两段夹具录音的完整 base64；原始字节由本地测试代理单独采集。桌面运行未覆盖操作系统拖放或实体手机。同次改动的正式文件选择器回归 4/4 通过，覆盖单选、多选、10 个限额及移除后再添加，产物 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225134128867-p9832-5505e582c272009c`。
+
+CLI 已通过 `read-pdf-model-switch.e2e.test.ts` 的 Responses 本地夹具（流式和非流式），包括冷恢复、官方/第三方 compact、桌面 continuous 和手机 replayable 的快照/续传帧。`read-tool-contract.test.ts` 验证拒绝、无效文件与单文件限额。真实手机连线和 OpenAI API 均未验收。
+
+AU04 CLI：同一 `read-pdf-model-switch.e2e.test.ts` 中 Codex 的流式与非流式两例通过。断言合成账号鉴权、固定 Codex URL、`store=false`、强制 SSE、WAV/MP3 精确字节、工具顺序、冷恢复和 compact；切换同名第三方网关后历史音频不发送。另有 Adapter 回归验证旧同步模型的推荐能力、个人关闭及跨端点拒绝。真实订阅未联网验收。
+
+首次双路桌面回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-140452-495` 中，Codex 合成设备授权、目录查询、账号同步与模型选择成功。两条路由都在 WebDriver 点击后等待附件菜单项超时，未到达手动发送、`Read` 或冷恢复断言，不计为 AU04 桌面覆盖。
+
+第二次双路回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-142049-148` 中，API Key 用例在配置夹具所需的初始重启时遇到 WebDriver `DELETE` 超时；同一 worker 的 Codex 用例随后因 session 已失效，无法完成引导。两例都未到达键盘附件触发，也未发出音频请求。
+
+独立 Codex 回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-143008-507` 通过本地账号同步和精确模型选择；之后附件按钮未获得键盘焦点，未提交音频。模型选择 helper 仅发出 Escape，没有断言模态菜单已经关闭；附件用例后续以实际关闭状态为入口屏障。
+
+确认模型菜单收起后的独立回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-143916-351` 已通过桌面 WAV 选取和 MP3 `Read` 的字节与顺序断言；两份运行时日志均未匹配这两段录音的完整 base64。删除源文件并关闭旧 Electron 后，WDIO 的 120 秒外层预算在创建新 WebDriver session 时截断；没有发出冷恢复请求，不计为 AU04 完整通过。
+
+最终独立 Codex 回放 `packages/desktop/.e2e-artifacts/desktop-e2e-20261225-144646-692` 1/1 通过（`test-results.ndjson`、`codex-audio-wire.json`）。WDIO 沿用用例的 5 分钟外层预算，实际用例 132 秒，未放宽单步期限。已覆盖合成账号同步、从文件选择器加入 WAV、通过 `Read` 读取 MP3、原工具调用 ID 和媒体顺序，以及删除源文件并冷重启后仍发送两段录音的准确字节。归档的两份运行时日志均未匹配完整音频 base64。桌面通过的是本地回放，不代表真实账号联网、操作系统拖放或实体手机验收。
+
+桌面用例仍是候选：`packages/desktop/test/e2e/conversation-session/attachments/manual-review/pending/conversation-session-astra-audio.test.ts`。仅用 replay 模式运行：`E2E_PROVIDER_REPLAY_FIXTURE_PATH` 指向 `packages/desktop/test/e2e/fixtures/upstream/common.json`，OAuth、Codex 模型目录及两条官方 Responses URL 由用例本地代理匹配，不转发上游。
+
 ## 会话活动退出确认 SAC（2026-11-13）
 
 规格：[会话活动退出确认](../desktop/session-activity-close-confirmation.md)。候选：

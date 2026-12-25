@@ -164,7 +164,7 @@ export interface TurnErrorState {
 }
 
 export interface TurnAttachment {
-  type: "file" | "image" | "video" | "pdf" | "url";
+  type: "file" | "image" | "video" | "pdf" | "audio" | "url";
   path?: string;
   content?: string;
   /** clipboard-text 是 UI 长粘贴落盘生成的临时附件，模型请求中只保留路径引用。 */

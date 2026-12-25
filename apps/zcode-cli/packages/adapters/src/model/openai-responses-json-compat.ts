@@ -1,6 +1,84 @@
 import { randomUUID } from "node:crypto";
 
+import {
+  MAX_AUDIO_INPUT_BYTES,
+  MAX_TOTAL_AUDIO_INPUT_BYTES,
+  ModelErrorCode,
+} from "@zcode/contracts";
+import { AiSdkModelAdapterError } from "./errors.js";
+
 type ProviderFetch = typeof globalThis.fetch;
+
+/** 锁定版 SDK 将二进制 FilePart 编成 input_file；官方 Responses 音频使用 input_audio。 */
+export function createOpenAIResponsesAudioFetch(
+  regularFetch: ProviderFetch,
+  officialFetch: ProviderFetch,
+  responsesUrl: string,
+): ProviderFetch {
+  return async (input, init) => {
+    if (typeof init?.body !== "string" || !/data:audio\//i.test(init.body)) {
+      return regularFetch(input, init);
+    }
+    const body = asRecord(JSON.parse(init.body));
+    if (!Array.isArray(body?.input)) return regularFetch(input, init);
+    let totalBytes = 0;
+    for (const item of body.input) {
+      const message = asRecord(item);
+      if (!Array.isArray(message?.content)) continue;
+      message.content = message.content.map((value: unknown) => {
+        const part = asRecord(value);
+        const dataUrl =
+          part?.type === "input_file"
+            ? part.file_data
+            : part?.type === "input_audio"
+              ? part.audio_url
+              : undefined;
+        if (typeof dataUrl !== "string" || !/^data:audio\//i.test(dataUrl)) return value;
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url !== responsesUrl) {
+          throw new AiSdkModelAdapterError(
+            ModelErrorCode.InvalidModelRequest,
+            "Native audio requires the official OpenAI Responses endpoint for the selected provider.",
+          );
+        }
+        if (body.model !== "gpt-6.3-astra" || message.role !== "user") {
+          throw new AiSdkModelAdapterError(
+            ModelErrorCode.InvalidModelRequest,
+            "Native audio requires GPT-6.3 Astra user input.",
+          );
+        }
+        const encoded = /^data:audio\/(?:mpeg|wav);base64,([A-Za-z0-9+/]+={0,2})$/.exec(
+          dataUrl,
+        )?.[1];
+        const bytes =
+          encoded && encoded.length % 4 === 0 ? Buffer.byteLength(encoded, "base64") : 0;
+        if (
+          bytes === 0 ||
+          bytes > MAX_AUDIO_INPUT_BYTES ||
+          totalBytes + bytes > MAX_TOTAL_AUDIO_INPUT_BYTES
+        ) {
+          throw new AiSdkModelAdapterError(
+            ModelErrorCode.InvalidModelRequest,
+            "Audio exceeds the request budget or is invalid. Use valid MP3/WAV files up to 20 MiB each and 64 MiB total, including earlier turns.",
+          );
+        }
+        totalBytes += bytes;
+        return { type: "input_audio", audio_url: dataUrl };
+      });
+    }
+    if (totalBytes === 0) return regularFetch(input, init);
+    const headers = new Headers(init.headers);
+    headers.delete("content-length");
+    // 仅音频请求跳过端点改写；文本仍使用原路由。重定向也不能带走音频正文。
+    return officialFetch(input, {
+      ...init,
+      headers,
+      redirect: "error",
+      body: JSON.stringify(body),
+    });
+  };
+}
 
 export function createOpenAIResponsesJsonCompatFetch(baseFetch: ProviderFetch): ProviderFetch {
   return async (input, init) => {

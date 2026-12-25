@@ -5246,6 +5246,12 @@ function resolveMochaTimeout(specs: string[]): number {
           ms: 420000,
         },
         {
+          // 音频回放含夹具配置后的启动和删源后的冷启动；WDIO 默认 120 秒曾在第二次创建
+          // WebDriver session 时截断。沿用用例已声明的 5 分钟，不放宽单步等待期限。
+          matched: specs.some((spec) => spec.endsWith("conversation-session-astra-audio.test.ts")),
+          ms: 300_000,
+        },
+        {
           // 后台 Bash 冷恢复回归等待真实 child 结束、120s publisher grace 及 60s 清理节拍。
           matched: specs.some((spec) =>
             spec.endsWith("conversation-session-background-bash-output.test.ts"),

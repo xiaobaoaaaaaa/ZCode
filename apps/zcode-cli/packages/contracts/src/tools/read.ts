@@ -231,6 +231,14 @@ export interface ReadVideoOutput {
   originalSize: number;
 }
 
+export interface ReadAudioOutput {
+  type: "audio";
+  base64: string;
+  mimeType: "audio/mpeg" | "audio/wav";
+  filename: string;
+  originalSize: number;
+}
+
 export interface ReadNotebookOutput {
   type: "notebook";
   notebookPath: string;
@@ -274,6 +282,7 @@ export type ReadOutput =
   | ReadTextOutput
   | ReadImageOutput
   | ReadVideoOutput
+  | ReadAudioOutput
   | ReadNotebookOutput
   | ReadPdfOutput
   | ReadPartsOutput
@@ -385,10 +394,19 @@ export const ReadUnchangedOutputSchema = z
   })
   .strict();
 
+const ReadAudioOutputSchema = z.object({
+  type: z.literal("audio"),
+  base64: z.string(),
+  mimeType: z.enum(["audio/mpeg", "audio/wav"]),
+  filename: z.string(),
+  originalSize: z.number().int().positive(),
+}).strict();
+
 export const ReadOutputSchema = z.union([
   ReadTextOutputSchema,
   ReadImageOutputSchema,
   ReadVideoOutputSchema,
+  ReadAudioOutputSchema,
   ReadNotebookOutputSchema,
   ReadPdfOutputSchema,
   ReadPartsOutputSchema,

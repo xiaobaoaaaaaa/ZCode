@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +21,7 @@ import {
   type FileSystemStatResult,
   type ImageProcessorPort,
   type ModelMessageContent,
+  type SessionStorePort,
 } from "@zcode/contracts";
 import { PermissionService, defaultPermissionConfig } from "../src/permission/service.js";
 import { createToolExecutor } from "../src/tool/executor.js";
@@ -78,6 +79,69 @@ describe("Read model-result harness", () => {
         },
       },
     ]);
+  });
+
+  it("reads a workspace WAV as bounded audio rather than text", async () => {
+    const file = join(tmpDir, "recording.wav");
+    const fs = createMemoryFileSystem({ [file]: "" });
+    const wave = Buffer.from(
+      "524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000",
+      "hex",
+    );
+    fs.readBinaryFile = async (request) => {
+      expect(request).toMatchObject({ path: file, maxBytes: 20 * 1024 * 1024, withinRoot: tmpDir });
+      return { path: file, content: wave, bytesRead: wave.length, sizeBytes: wave.length };
+    };
+    const result = await readForModel({ file_path: file }, contextWith(fs));
+    expect(result.modelContent).toEqual([
+      expect.objectContaining({
+        type: "file",
+        name: "recording.wav",
+        mediaType: "audio/wav",
+        dataUrl: `data:audio/wav;base64,${wave.toString("base64")}`,
+      }),
+    ]);
+  });
+
+  it("rejects a mislabeled WAV and a workspace escape", async () => {
+    const file = join(tmpDir, "bad.wav");
+    const fs = createMemoryFileSystem({ [file]: "not audio" });
+    await expect(readForModel({ file_path: file }, contextWith(fs))).rejects.toMatchObject({
+      context: expect.objectContaining({ code: "read_audio_input_invalid" }),
+    });
+    await expect(
+      readForModel({ file_path: "../outside.wav" }, contextWith(fs)),
+    ).rejects.toMatchObject({
+      context: expect.objectContaining({ code: "read_audio_outside_workspace" }),
+    });
+  });
+
+  it("denies an audio Read before the binary filesystem call", async () => {
+    const file = join(tmpDir, "private.wav");
+    const fs = createMemoryFileSystem({ [file]: "" });
+    const readBinary = vi.spyOn(fs, "readBinaryFile");
+    const sessionStore = {
+      getSession: async () => ({
+        permission: { version: 1, scope: "session", deny: [{ toolName: "Read", ruleContent: "private.wav" }] },
+      }),
+    } as unknown as SessionStorePort;
+    const result = await executeRead({ file_path: "private.wav" }, fs, { sessionStore });
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toContain("denied by project permission rules");
+    expect(readBinary).not.toHaveBeenCalled();
+  });
+
+  it("does not produce provider media when the audio read exceeds the byte limit", async () => {
+    const file = join(tmpDir, "oversize.wav");
+    const fs = createMemoryFileSystem({ [file]: "" });
+    fs.readBinaryFile = async ({ path, maxBytes }) => {
+      expect(maxBytes).toBe(20 * 1024 * 1024);
+      throw createFileSystemError({ code: "too_large", path, message: "Audio exceeds read limit" });
+    };
+    const result = await executeRead({ file_path: file }, fs);
+    expect(result.success).toBe(false);
+    expect(result.error?.message).toContain("exceeds read limit");
+    expect(JSON.stringify(result.modelContent ?? "")).not.toContain("data:audio/");
   });
 
   it("rejects an empty video before creating provider-visible media", async () => {
@@ -882,6 +946,7 @@ async function executeRead(
   fileSystemPort: FileSystemPort,
   options: {
     imageProcessorPort?: ImageProcessorPort;
+    sessionStore?: SessionStorePort;
     workingDirectory?: string;
     workspaceRoot?: string;
   } = {},
@@ -898,7 +963,9 @@ async function executeRead(
     imageProcessorPort: options.imageProcessorPort,
     permissionService: new PermissionService(defaultPermissionConfig),
     registry,
+    mode: options.sessionStore ? "build" : undefined,
     sessionId,
+    sessionStore: options.sessionStore,
     traceContext,
     turnId,
     workingDirectory: options.workingDirectory ?? tmpDir,

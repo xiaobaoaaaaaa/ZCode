@@ -42,7 +42,7 @@ export interface PersonalModelConfigSeed {
   >["reasoningLevel"];
   readonly contextWindow?: number;
   readonly id: string;
-  readonly inputModalities?: readonly ("text" | "image" | "pdf" | "video")[];
+  readonly inputModalities?: readonly ("text" | "image" | "pdf" | "video" | "audio")[];
   readonly maxOutputTokens?: number;
   readonly supportsJsonSchemaOutput?: boolean;
   readonly supportsToolCall?: boolean;

@@ -2,7 +2,7 @@
 // Read Tool Handler
 // ============================================================
 
-import { basename, dirname, extname } from "node:path";
+import { basename, dirname, extname, isAbsolute, relative, sep } from "node:path";
 import type {
   ReadFileStateEntry,
   ReadFileStateMap,
@@ -22,6 +22,11 @@ import {
   createCoreError,
   getReadInputValidationFailure,
   isCoreError,
+  inferAudioMimeFromPath,
+  isValidAudioInput,
+  MAX_AUDIO_INPUT_BYTES,
+  type AudioInputMimeType,
+  type ReadAudioOutput,
   isFileSystemPortError,
   isPdfPath,
   type ReadInput,
@@ -100,6 +105,20 @@ function formatReadOutput(output: ReadOutput): ModelMessageContent {
       return formatReadImageOutput(output);
     case "video":
       return formatReadVideoOutput(output);
+    case "audio":
+      return [{
+        type: "file",
+        name: output.filename,
+        mediaType: output.mimeType,
+        dataUrl: `data:${output.mimeType};base64,${output.base64}`,
+        source: {
+          id: "read-audio",
+          kind: "inline",
+          mimeType: output.mimeType,
+          placeholder: output.filename,
+          sizeBytes: output.originalSize,
+        },
+      }];
     case "pdf":
       return formatReadPdfOutput(output);
     case "parts":
@@ -157,6 +176,41 @@ function stringifyReadOutputFallback(output: unknown): string {
   return JSON.stringify(output) ?? "";
 }
 
+async function readAudioFile(
+  filePath: string,
+  mimeType: AudioInputMimeType,
+  context: ToolExecutionContext,
+  fileSystemPort: FileSystemPort,
+): Promise<ReadAudioOutput> {
+  const fail = (code: string, message: string) => createCoreError(CoreErrorType.ToolExecutionFailed, message, {
+    context: { code, filePath, toolCallId: context.toolCallId, toolName: "Read" },
+    recoverable: true,
+  });
+  const fromRoot = relative(context.workspaceRoot, filePath);
+  if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) {
+    throw fail("read_audio_outside_workspace", "Read only opens recordings inside the workspace.");
+  }
+  if (context.model && !context.model.requestCapabilities?.nativeAudioInput) {
+    throw fail("read_audio_unsupported_model", "The active model cannot receive native audio input.");
+  }
+  const result = await fileSystemPort.readBinaryFile({
+    path: filePath,
+    withinRoot: context.workspaceRoot,
+    maxBytes: MAX_AUDIO_INPUT_BYTES,
+    trace: createReadTrace(context),
+  }, { signal: context.abortSignal });
+  if (!isValidAudioInput(result.content, mimeType)) {
+    throw fail("read_audio_input_invalid", "Cannot read an empty or invalid MP3/WAV recording.");
+  }
+  return {
+    type: "audio",
+    mimeType,
+    filename: basename(filePath),
+    base64: Buffer.from(result.content).toString("base64"),
+    originalSize: result.bytesRead,
+  };
+}
+
 export const readHandler: ToolHandler = async (input, context) => {
   const parsed = ReadInputSchema.parse(input) as ReadInput;
   // hook 改写后的输入不再经过 validateInput，这里用同一个预检再拒绝一次。
@@ -196,6 +250,9 @@ export const readHandler: ToolHandler = async (input, context) => {
     if (videoMime) {
       return await readVideoFile(filePath, videoMime, context);
     }
+
+    const audioMime = inferAudioMimeFromPath(filePath);
+    if (audioMime) return await readAudioFile(filePath, audioMime, context, fileSystemPort);
 
     if (isPdfPath(filePath) && supportsPdfForExecution(context)) {
       return await readPdfFile({ filePath, pages }, context);
@@ -519,7 +576,12 @@ export const readToolEntry: ToolEntry = {
   handler: readHandler,
   validateInput: validateReadInput,
   resolveModelContract: (context) => ({
-    description: resolveReadProviderDescription(READ_PROVIDER_DESCRIPTION, context),
+    description: resolveReadProviderDescription(
+      context.model?.requestCapabilities?.nativeAudioInput
+        ? `${READ_PROVIDER_DESCRIPTION}\n- Reads MP3 and WAV recordings inside the workspace as native audio (up to 20 MiB).`
+        : READ_PROVIDER_DESCRIPTION,
+      context,
+    ),
     inputSchema: resolveReadInputSchema(context),
   }),
   resolveTimeoutBudgetMs: resolveReadTimeoutBudgetMs,

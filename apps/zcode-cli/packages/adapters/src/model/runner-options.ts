@@ -67,6 +67,7 @@ export function createGenerateTextOptions(input: {
       providerOptions,
       providerKind: input.resolved.providerKind,
       inputFormat: input.resolved.properties?.inputFormat,
+      nativeAudioInput: input.resolved.nativeAudioInput === true && input.resolved.properties.inputFormat.supportsAudio,
     }),
     tools: toAiSdkTools(input.request.tools, {
       toolSearchEnabled: input.request.toolSearchEnabled,
@@ -130,6 +131,7 @@ export function createStreamTextOptions(input: {
       providerOptions,
       providerKind: input.resolved.providerKind,
       inputFormat: input.resolved.properties?.inputFormat,
+      nativeAudioInput: input.resolved.nativeAudioInput === true && input.resolved.properties.inputFormat.supportsAudio,
     }),
     tools: toAiSdkTools(input.request.tools, {
       toolSearchEnabled: input.request.toolSearchEnabled,

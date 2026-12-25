@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { RgArg, RipgrepBufferedResult } from "ripgrep";
@@ -205,9 +205,22 @@ export class NodeFileSystemAdapter implements FileSystemPort {
   }
 
   async readBinaryFile(request: FileSystemReadBytesRequest): Promise<FileSystemReadBytesResult> {
-    const path = resolveAbsoluteRequestPath(request.path);
+    let path = resolveAbsoluteRequestPath(request.path);
 
     try {
+      if (request.withinRoot) {
+        // 只校验传入路径会让工作区内的符号链接绕过读取边界；后续读取用已解析路径。
+        const [root, target] = await Promise.all([realpath(request.withinRoot), realpath(path)]);
+        const fromRoot = relative(root, target);
+        if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) {
+          throw createFileSystemError({
+            code: "permission_denied",
+            path,
+            message: "The audio file resolves outside the workspace.",
+          });
+        }
+        path = target;
+      }
       const info = await stat(path);
       if (info.isDirectory()) {
         throw createFileSystemError({

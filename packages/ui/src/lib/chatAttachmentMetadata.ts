@@ -1,4 +1,5 @@
 import {
+  getMediaPreviewFormat,
   isTextLikeAttachmentFile,
   resolveAttachmentSidePanePreviewKind,
   type AttachmentSidePanePreviewKind,
@@ -66,6 +67,9 @@ export function inferAttachmentMimeType(filename: string): string {
   if (extension === "webm") return "video/webm";
   if (extension === "mkv") return "video/x-matroska";
   if (extension === "avi") return "video/x-msvideo";
+  if (extension === "mp3" || extension === "wav") {
+    return getMediaPreviewFormat(filename)?.mediaType ?? "application/octet-stream";
+  }
   if (extension === "pdf") return "application/pdf";
   return "application/octet-stream";
 }

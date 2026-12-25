@@ -94,6 +94,17 @@ Desktop 专用媒体 scheme 必须在 `app.ready` 前以 `standard + secure + st
 `moov` 位于 `mdat` 之后的视频会在已发送消息中被媒体栈误判为不可解码。正式 VI06 E2E 使用
 尾部 `moov` 的可播 MP4，同时验证 artifact-backed 与超过 30MiB local-ref 视频的加载和 seek。
 
+## GPT‑6.3 Astra 音频输入
+
+官方 OpenAI API Key 和 ChatGPT / Codex 登录的固定 Responses 路由支持 `gpt-6.3-astra` 原始 MP3/WAV。Composer 附件和工作区 `Read` 共用媒体格式、限量读取、能力与预算检查。单个文件上限为 20 MiB，并以 [OpenAI 音频理解指南](https://developers.openai.com/api/docs/guides/audio-understanding) 的 inline 和整请求限制约束发送。不新增上传端点、持久化所有者或会话状态。
+
+```text
+附件 ref → CLI 命令接纳 → core 附件解析 ──────────┐
+Read 调用 → 既有权限与工作区路径检查 → 工具结果 ──┴→ session artifact → 执行模型投影 → 对应官方 Responses
+```
+
+`FilePart`/工具结果引用保留可恢复的 session artifact。CLI 的请求投影才生成 base64。两条路由共用 `input_audio` 的 `audio_url` 编码；`Read` 结果先作为带原 `call_id` 的普通工具结果发送，然后复用视频先例在同一个请求中附上标记为工具来源的音频，且不修改会话历史。全部并行工具结果都先于该媒体消息。不支持的路线（包括同名第三方网关）只收到不可用文本，不接收字节。工具执行权限、桌面 continuous 和手机 replayable 边界不变；两种客户端的消息镜像都不携带音频数据。
+
 ## 设计要点
 
 ### 输入层
@@ -329,7 +340,7 @@ interface MessageProjector {
 
 非目标：
 
-- 第一阶段不做音频、视频、目录批量上传、远程 URL 自动下载。
+- 目录批量上传、远程 URL 自动下载仍不在范围内。音频与视频分别遵循前文的专用契约。
 - 第一阶段不让业务层直接读 `fs` 或访问网络；附件解析必须走 adapter/port。
 - 第一阶段不承诺所有 provider 私有格式，只支持 AI SDK 能稳定表达的 text/image/PDF/file-like 内容，provider 差异放在 model adapter。
 

@@ -162,6 +162,41 @@ describe("attachment-refs 映射（AttachmentRef → TurnAttachment）", () => {
     ]);
   });
 
+  it("WAV 本地路径与 MP3 artifact 保留原始音频引用，不读成正文", async () => {
+    const app = makeApp();
+    const mapped = await mapAttachmentRefsToTurnAttachments(app as never, [
+      { ref: "/tmp/meeting.WAV", fileName: "meeting.WAV", mime: "audio/x-wav", bytes: 192 },
+      { ref: "zcode-artifact://audio-1", fileName: "recording.mp3", mime: "audio/mpeg", bytes: 84 },
+      { ref: "/tmp/notes.ogg", fileName: "notes.ogg", mime: "audio/ogg", bytes: 64 },
+    ]);
+
+    expect(mapped).toEqual([
+      {
+        path: "/tmp/meeting.WAV",
+        type: "audio",
+        filename: "meeting.WAV",
+        mimeType: "audio/wav",
+        sizeBytes: 192,
+      },
+      {
+        content: "zcode-artifact://audio-1",
+        path: "recording.mp3",
+        type: "audio",
+        filename: "recording.mp3",
+        mimeType: "audio/mpeg",
+        sizeBytes: 84,
+      },
+      {
+        path: "/tmp/notes.ogg",
+        type: "file",
+        filename: "notes.ogg",
+        mimeType: "audio/ogg",
+        sizeBytes: 64,
+      },
+    ]);
+    expect(app.readToolResultArtifact).not.toHaveBeenCalled();
+  });
+
   it("PDF artifact URI ref 保留 durable URI，禁止按文本解码", async () => {
     const app = makeApp({
       readToolResultArtifact: vi.fn().mockResolvedValue({

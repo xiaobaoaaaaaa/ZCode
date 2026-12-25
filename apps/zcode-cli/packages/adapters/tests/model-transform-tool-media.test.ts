@@ -3,6 +3,30 @@ import { toAiSdkMessages } from "../src/model/index.js";
 import { createTestInputFormat } from "./test-model-format.js";
 
 describe("AI SDK tool result media projection", () => {
+  it("places Read audio after all tool results without replaying it as tool output", () => {
+    const messages = toAiSdkMessages(
+      [
+        {
+          role: "tool",
+          toolCallId: "call_audio",
+          toolName: "Read",
+          content: [{ type: "file", mediaType: "audio/wav", dataUrl: "data:audio/wav;base64,AA==" }],
+        },
+        { role: "tool", toolCallId: "call_other", toolName: "Read", content: "Other result" },
+      ],
+      { providerKind: "openai", apiFormat: "openai-responses", nativeAudioInput: true },
+    );
+    expect(messages.map(({ role }) => role)).toEqual(["tool", "tool", "user"]);
+    expect(JSON.stringify(messages[0])).not.toContain("AA==");
+    expect(messages[0]).toMatchObject({ content: [{ toolCallId: "call_audio" }] });
+    expect(messages[2]).toMatchObject({
+      content: [
+        { type: "text", text: expect.stringContaining("Read") },
+        { type: "file", mediaType: "audio/wav", data: "AA==" },
+      ],
+    });
+  });
+
   it("accepts case-insensitive data URL schemes for image tool results", () => {
     const messages = toAiSdkMessages(
       [

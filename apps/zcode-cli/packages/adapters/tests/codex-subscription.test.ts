@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it, vi } from "vitest";
 import { createCodexResponsesFetch } from "../src/model/codex-subscription/index.js";
-import { AiSdkModelExecution } from "../src/model/model-execution.js";
+import {
+  AiSdkModelExecution,
+  supportsOpenAiAstraAudioRoute,
+} from "../src/model/model-execution.js";
 import {
   completeNewModelSelection,
   createRegistryModelConfig,
@@ -99,6 +102,70 @@ describe("Codex subscription recommendations", () => {
       expect(api.properties?.contextWindow).not.toBe(258400);
     },
   );
+});
+
+describe("Codex Astra audio capability", () => {
+  const modelId = "gpt-6.3-astra";
+
+  it.each(["zcode-builtin.json", "zcode-builtin.test.json"])(
+    "%s recommends audio on the Codex site and retains the personal override",
+    async (filename) => {
+      const builtin = await readModelRules(filename);
+      const input = { ...astra, modelId, apiType: "openai-responses", baseUrl: codexEndpoint };
+      const personal = ModelConfigRules.empty().setExact(
+        input.providerId,
+        input.modelId,
+        new ModelConfig({ enabled: true }),
+        true,
+      );
+      const effective = ModelConfigRules.composeEffective(builtin, personal);
+      expect(effective.resolve(input).toJSON()).toMatchObject({
+        enabled: true,
+        properties: { inputFormat: { supportsAudio: true } },
+      });
+      const overridden = ModelConfigRules.composeEffective(
+        builtin,
+        personal.setExact(
+          input.providerId,
+          input.modelId,
+          ModelConfig.fromData({ properties: { inputFormat: { supportsAudio: false } } }),
+        ),
+      );
+      expect(overridden.resolve(input).toJSON().properties?.inputFormat?.supportsAudio).toBe(false);
+      expect(
+        effective.resolve({ ...input, modelId: astra.modelId }).toJSON().properties?.inputFormat
+          ?.supportsAudio,
+      ).toBe(false);
+    },
+  );
+
+  it.each([
+    ["codex-account", "openai-responses", codexEndpoint, modelId, true],
+    ["codex-account", "openai-responses", codexEndpoint, "gpt-6.2-astra", false],
+    ["codex-account", "openai-responses", codexEndpoint, `vendor/${modelId}`, false],
+    ["codex-account", "openai-responses", "https://api.openai.com/v1", modelId, false],
+    [
+      "codex-account",
+      "openai-responses",
+      "https://chatgpt.com.example.test/backend-api/codex",
+      modelId,
+      false,
+    ],
+    ["codex-account", "openai-chat-completions", codexEndpoint, modelId, false],
+    ["api-key", "openai-responses", codexEndpoint, modelId, false],
+    ["api-key", "openai-responses", "https://api.openai.com/v1/", modelId, true],
+  ] as const)("gates %s %s %s %s by the exact route", (accessType, type, baseUrl, id, allowed) => {
+    const access =
+      accessType === "codex-account"
+        ? { type: accessType, accountId: "test-account" }
+        : { type: accessType, apiKey: "test-key" };
+    const provider = parseProviderConfig({
+      group: "standard-personal",
+      access,
+      api: { type, baseUrl },
+    }) as RegistryProviderConfig;
+    expect(supportsOpenAiAstraAudioRoute(provider, id)).toBe(allowed);
+  });
 });
 
 describe("Codex subscription transport", () => {

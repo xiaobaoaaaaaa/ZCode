@@ -53,3 +53,7 @@ Turbo 2.9.14，34 项任务成功）及 lint 通过，Lint 保留已有警告。
 或安装包升级，本证据仅代表源码与合成 transport 的回归。
 
 Host 为目录和请求级鉴权统一提供自动刷新的 Codex 兼容版本。Responses 默认使用模型可直接执行的最高档 max。
+
+## GPT‑6.3 Astra 原始音频
+
+只有固定 Codex Responses、`codex-account` 鉴权、精确 `gpt-6.3-astra` 和允许音频的模型配置同时满足，才将 SDK 生成的音频 `input_file` 转换为 `input_audio`。共用公共 Responses 的 inline 数据校验与预算限制；转换后仍经订阅 transport 强制 `stream=true`、`store=false` 及 SSE 终态归一化。已有客户端继续由 CLI 物化音频，本地会话恢复不依赖 OpenAI 返回的文件 ID。
