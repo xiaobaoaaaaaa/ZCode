@@ -128,8 +128,10 @@ describe("Astra native audio E2E (in-process Responses fixture)", () => {
     ["API key", "on", "gateway"],
     ["Codex", "off", "active"],
     ["Codex", "on", "active"],
+    ["API key", "off", "reject-upload"],
+    ["Codex", "on", "reject-read"],
   ] as const)(
-    "sends and restores WAV/MP3 via %s (streaming %s, compact via %s)",
+    "sends and restores WAV/MP3 via %s (streaming %s, scenario %s)",
     async (route, streaming, compactRoute) => {
       const root = await mkdtemp(join(tmpdir(), "zcode-astra-audio-"));
       const fileName = "attached.wav";
@@ -221,9 +223,27 @@ describe("Astra native audio E2E (in-process Responses fixture)", () => {
           }
           bodies.push(body);
           const index = bodies.length;
+          const rejected =
+            compactRoute === "reject-upload"
+              ? dataUrl
+              : compactRoute === "reject-read"
+                ? mp3DataUrl
+                : undefined;
+          if (rejected && JSON.stringify(body.input).includes(rejected)) {
+            return Response.json(
+              {
+                error: {
+                  type: "invalid_request_error",
+                  code: "invalid_audio",
+                  message: "Invalid recording",
+                },
+              },
+              { status: 400 },
+            );
+          }
           return createAudioFixtureResponse({
             stream: body.stream === true,
-            index,
+            index: compactRoute === "reject-upload" ? 1 : index,
             modelId,
             callId,
             readPath,
@@ -286,6 +306,41 @@ describe("Astra native audio E2E (in-process Responses fixture)", () => {
         const attachments = await mapAttachmentRefsToTurnAttachments({} as never, [
           { ref: filePath, fileName, mime: "audio/wav", bytes: wave.length },
         ]);
+        if (compactRoute === "reject-upload" || compactRoute === "reject-read") {
+          const fromRead = compactRoute === "reject-read";
+          if (fromRead) await runtime.executeTurn("Listen to the attached recording.", attachments);
+          const turn = fromRead
+            ? runtime.executeTurn("Use Read on from-read.mp3 in the workspace.")
+            : runtime.executeTurn("Listen to the attached recording.", attachments);
+          await expect(turn).rejects.toThrow();
+          const rejected = fromRead ? mp3DataUrl : dataUrl;
+          expect(JSON.stringify(bodies.at(-1)).includes(rejected)).toBe(true);
+          const assertRecovery = () => {
+            const request = JSON.stringify(bodies.at(-1)?.input);
+            expect(request.includes(rejected)).toBe(false);
+            expect(request).toContain("Audio rejected");
+            if (fromRead) {
+              expect(request).toContain(callId);
+              expect(request.includes(dataUrl)).toBe(true);
+            }
+          };
+          await runtime.executeTurn("Continue in text.");
+          assertRecovery();
+          runtime.beginShutdown();
+          sessionStore.close();
+          sessionStore = await createSqliteSessionStore({ dbPath });
+          eventStore = createInMemorySessionEventStore();
+          runtime = createRuntime();
+          await runtime.resumeFromStore();
+          await runtime.executeTurn("After restart.");
+          assertRecovery();
+          const replacement = Buffer.from(wave);
+          replacement[replacement.length - 1] = 1;
+          await writeFile(filePath, replacement);
+          await runtime.executeTurn("Try this recording instead.", attachments);
+          expect(JSON.stringify(bodies.at(-1)?.input)).toContain(replacement.toString("base64"));
+          return;
+        }
         await runtime.executeTurn("Listen to the attached recording.", attachments);
         expect(bodies[0]?.input).toContainEqual(
           expect.objectContaining({

@@ -1,5 +1,7 @@
 # Tool Change Chain Spec
 
+`Read` 的 MP3/WAV 结果仅在通过工作区权限、字节上限及完整容器检查后标记为原生音频。截断的首帧返回 `read_audio_input_invalid`。工具结果持久化传递该标记，冷恢复时重新校验，保留原调用 ID 和结果顺序。工具 schema 和权限不变。见[附件规格](../message-attachments.md)。
+
 `ResumeWorkflowRun` 和工作流侧栏的恢复操作都由同一 run service 执行。已收到当前指令的子代理复用主会话的无输入继续，保留已完成的工具结果。排队中尚未收到指令的子代理按首次派发处理。验收以子会话的持久化消息、续跑模型请求和工作流结果为准。见[工作流执行规格](../../../../packages/dynamic-workflow/docs/execution-engine.md#resume-by-replay)。
 
 思考阶段引导（2026-11-12）：Core 只在流式模型请求尚无正文或工具事件时抢占该请求。

@@ -106,19 +106,22 @@ function formatReadOutput(output: ReadOutput): ModelMessageContent {
     case "video":
       return formatReadVideoOutput(output);
     case "audio":
-      return [{
-        type: "file",
-        name: output.filename,
-        mediaType: output.mimeType,
-        dataUrl: `data:${output.mimeType};base64,${output.base64}`,
-        source: {
-          id: "read-audio",
-          kind: "inline",
-          mimeType: output.mimeType,
-          placeholder: output.filename,
-          sizeBytes: output.originalSize,
+      return [
+        {
+          type: "file",
+          name: output.filename,
+          mediaType: output.mimeType,
+          dataUrl: `data:${output.mimeType};base64,${output.base64}`,
+          source: {
+            id: "read-audio",
+            nativeAudio: true,
+            kind: "inline",
+            mimeType: output.mimeType,
+            placeholder: output.filename,
+            sizeBytes: output.originalSize,
+          },
         },
-      }];
+      ];
     case "pdf":
       return formatReadPdfOutput(output);
     case "parts":
@@ -182,23 +185,30 @@ async function readAudioFile(
   context: ToolExecutionContext,
   fileSystemPort: FileSystemPort,
 ): Promise<ReadAudioOutput> {
-  const fail = (code: string, message: string) => createCoreError(CoreErrorType.ToolExecutionFailed, message, {
-    context: { code, filePath, toolCallId: context.toolCallId, toolName: "Read" },
-    recoverable: true,
-  });
+  const fail = (code: string, message: string) =>
+    createCoreError(CoreErrorType.ToolExecutionFailed, message, {
+      context: { code, filePath, toolCallId: context.toolCallId, toolName: "Read" },
+      recoverable: true,
+    });
   const fromRoot = relative(context.workspaceRoot, filePath);
   if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) {
     throw fail("read_audio_outside_workspace", "Read only opens recordings inside the workspace.");
   }
   if (context.model && !context.model.requestCapabilities?.nativeAudioInput) {
-    throw fail("read_audio_unsupported_model", "The active model cannot receive native audio input.");
+    throw fail(
+      "read_audio_unsupported_model",
+      "The active model cannot receive native audio input.",
+    );
   }
-  const result = await fileSystemPort.readBinaryFile({
-    path: filePath,
-    withinRoot: context.workspaceRoot,
-    maxBytes: MAX_AUDIO_INPUT_BYTES,
-    trace: createReadTrace(context),
-  }, { signal: context.abortSignal });
+  const result = await fileSystemPort.readBinaryFile(
+    {
+      path: filePath,
+      withinRoot: context.workspaceRoot,
+      maxBytes: MAX_AUDIO_INPUT_BYTES,
+      trace: createReadTrace(context),
+    },
+    { signal: context.abortSignal },
+  );
   if (!isValidAudioInput(result.content, mimeType)) {
     throw fail("read_audio_input_invalid", "Cannot read an empty or invalid MP3/WAV recording.");
   }

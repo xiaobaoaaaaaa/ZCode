@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createFileSystemError,
+  createMessageId,
+  createPartId,
   createSessionId,
   PdfDocumentPortError,
   VIDEO_INPUT_MAX_BYTES,
@@ -10,9 +12,90 @@ import {
   buildRuntimeUserEntriesFromTurn,
   buildUserContentFromTurn,
 } from "../src/runtime/helpers/conversation.js";
+import { filePartToContentBlock } from "../src/agent/file-part-hydration.js";
 import { resolveTurnAttachments } from "../src/runtime/helpers/attachments.js";
 import type { FileSystemPort } from "../src/runtime/deps.js";
 import type { ResolvedTurnAttachment } from "../src/runtime/types.js";
+
+describe("native audio replay", () => {
+  const sessionID = createSessionId("prompt-audio");
+  const options = {
+    sessionId: sessionID,
+    traceContext: { traceId: "audio" },
+    workingDirectory: "/tmp/project",
+  };
+  const artifact = "zcode-artifact://prompt-audio/wav";
+  const wave = Buffer.from(
+    "524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000",
+    "hex",
+  );
+  const dataUrl = `data:audio/x-wav;base64,${wave.toString("base64")}`;
+  const part = (attachment: ResolvedTurnAttachment) => ({
+    ...attachment,
+    type: "file" as const,
+    sessionID,
+    id: createPartId("audio"),
+    messageID: createMessageId("user"),
+  });
+
+  it("only restores validated recordings, canonicalizing the MIME from the upload", async () => {
+    const read = vi.fn(async () => ({ content: dataUrl }));
+    const artifactStore = { readToolResultArtifact: read } as never;
+    const [resolved] = await resolveTurnAttachments(
+      [{ type: "audio", filename: "clip.wav", content: artifact }],
+      { ...options, artifactStore },
+    );
+    const file = part(resolved!);
+    expect(file.metadata).toMatchObject({ nativeAudio: true, sizeBytes: wave.length });
+    const expected = {
+      type: "file",
+      mediaType: "audio/wav",
+      dataUrl: dataUrl.replace("x-wav", "wav"),
+      source: expect.objectContaining({ nativeAudio: true, kind: "inline", uri: artifact }),
+    };
+    expect(resolved?.contentBlock).toMatchObject(expected);
+    expect(await filePartToContentBlock(file, artifactStore)).toMatchObject(expected);
+    read.mockClear();
+    const legacy = { ...file, metadata: { ...file.metadata, nativeAudio: undefined } };
+    expect(await filePartToContentBlock(legacy, artifactStore)).toMatchObject({ type: "text" });
+    expect(read).not.toHaveBeenCalled();
+    for (const content of [
+      "data:audio/wav;base64,YXVkaW8=",
+      dataUrl.replace("x-wav", "mpeg"),
+      dataUrl.slice(0, -1),
+      dataUrl.slice(0, -2) + "AA",
+    ]) {
+      read.mockResolvedValueOnce({ content });
+      expect(await filePartToContentBlock(file, artifactStore)).toMatchObject({ type: "text" });
+    }
+  });
+
+  it("preserves the exact failure text across restart without the path or recording", async () => {
+    const fileSystemPort = {
+      stat: async () => ({ kind: "file", sizeBytes: 5 }),
+      readBinaryFile: async () => ({ content: Buffer.from("fffb906400", "hex") }),
+    } as unknown as FileSystemPort;
+    const failed = await resolveTurnAttachments(
+      [
+        { type: "audio", path: "private/clip.mp3" },
+        { type: "audio", filename: "clip.mp3", content: "data:audio/mpeg;base64,//uQZAA=" },
+        { type: "audio", filename: "clip.mp3", content: artifact },
+      ],
+      { ...options, fileSystemPort },
+    );
+    expect(failed).toHaveLength(3);
+    for (const [index, resolved] of failed.entries()) {
+      const code = index === 2 ? "attachment_read_failed" : "attachment_audio_invalid";
+      expect(resolved.contentBlock).toEqual({
+        type: "text",
+        text: `[Audio not sent: clip.mp3 (${code}). Use a valid MP3 or WAV up to 20 MiB.]`,
+      });
+      expect(await filePartToContentBlock(part(resolved), undefined)).toEqual(
+        resolved.contentBlock,
+      );
+    }
+  });
+});
 
 describe("prompt attachment provider content order", () => {
   it("resolves an inline PDF into a provider file block and durable artifact", async () => {

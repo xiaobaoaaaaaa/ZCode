@@ -5,7 +5,6 @@ import {
   isValidAudioInput,
   MAX_AUDIO_INPUT_BYTES,
   VIDEO_INPUT_MAX_BYTES,
-  type AudioInputMimeType,
 } from "@zcode/contracts";
 import type {
   FilePartSource,
@@ -18,6 +17,7 @@ import type {
 import { INLINE_MEDIA_ATTACHMENT_MAX_BYTES } from "../types.js";
 import type { PreparedImageData, ResolvedTurnAttachment } from "../types.js";
 import { persistAttachmentDataUrl } from "./attachment-artifacts.js";
+import { parseInlineAudioDataUrl, type ValidatedAudioData } from "./attachment-data-url.js";
 import { resolvedPlaceholderAttachment } from "./attachment-placeholder.js";
 import { inferImageMimeFromPath, prepareImageDataUrl } from "./attachment-image.js";
 import { inferVideoMimeFromPath, parseInlineVideoDataUrl } from "./attachment-video.js";
@@ -171,24 +171,15 @@ export async function resolveInlineMediaAttachment(
   }
 
   if (attachment.type === "audio" && attachment.content) {
-    const match = /^data:(audio\/(?:mpeg|wav|x-wav|mp3));base64,([A-Za-z0-9+/]*={0,2})$/iu.exec(
-      attachment.content,
-    );
-    const mime = canonicalAudioMime(match?.[1]);
-    const encoded = match?.[2];
-    const invalid = (code: string) => resolvedPlaceholderAttachment(attachment, placeholder, code, {
-      filename: attachment.filename,
-      mime: attachment.mimeType ?? mime,
-    });
-    if (!mime || !encoded) return invalid("attachment_audio_invalid");
-    const expectedMime = attachment.filename && inferAudioMimeFromPath(attachment.filename);
-    if (expectedMime && mime !== expectedMime) return invalid("attachment_audio_invalid");
-    if (Buffer.byteLength(encoded, "base64") > MAX_AUDIO_INPUT_BYTES) {
-      return invalid("attachment_audio_too_large");
+    const expectedMime = inferAudioMimeFromPath(attachment.filename ?? "");
+    const audio = parseInlineAudioDataUrl(attachment.content, expectedMime);
+    if (typeof audio === "string") {
+      return resolvedPlaceholderAttachment(attachment, placeholder, audio, {
+        filename: attachment.filename,
+        mime: expectedMime ?? attachment.mimeType,
+      });
     }
-    const bytes = Buffer.from(encoded, "base64");
-    if (!isValidAudioInput(bytes, mime)) return invalid("attachment_audio_invalid");
-    return persistResolvedAudio(attachment, index, mime, bytes, options);
+    return persistResolvedAudio(attachment, index, audio, options);
   }
 
   if (attachment.type !== "video" || !attachment.content) return undefined;
@@ -263,7 +254,9 @@ export async function resolveLocalMediaAttachment(
       : attachment.type === "pdf"
         ? "application/pdf"
         : attachment.type === "audio"
-          ? (inferAudioMimeFromPath(absolutePath) ?? attachment.mimeType ?? "application/octet-stream")
+          ? (inferAudioMimeFromPath(absolutePath) ??
+            attachment.mimeType ??
+            "application/octet-stream")
           : (inferVideoMimeFromPath(absolutePath) ?? attachment.mimeType ?? "video/mp4");
   const source: FilePartSource = {
     type: "file",
@@ -304,18 +297,17 @@ export async function resolveLocalMediaAttachment(
   return resolveLocalVideoAttachment(context);
 }
 
-function canonicalAudioMime(value: string | undefined): AudioInputMimeType | undefined {
-  const mime = value?.toLowerCase();
-  if (mime === "audio/x-wav") return "audio/wav";
-  if (mime === "audio/mp3") return "audio/mpeg";
-  return mime && isAudioInputMimeType(mime) ? mime : undefined;
-}
-
-async function resolveLocalAudioAttachment(context: LocalMediaContext): Promise<ResolvedTurnAttachment> {
+async function resolveLocalAudioAttachment(
+  context: LocalMediaContext,
+): Promise<ResolvedTurnAttachment> {
   const { absolutePath, attachment, filename, index, mime, options, source, stat } = context;
-  const invalid = (code: string) => resolvedPlaceholderAttachment(attachment, filename, code, {
-    filename, mime, sizeBytes: stat.sizeBytes, source,
-  });
+  const invalid = (code: string) =>
+    resolvedPlaceholderAttachment(attachment, filename, code, {
+      filename,
+      mime,
+      sizeBytes: stat.sizeBytes,
+      source,
+    });
   if (!isAudioInputMimeType(mime)) return invalid("attachment_audio_invalid");
   if (stat.sizeBytes > MAX_AUDIO_INPUT_BYTES) return invalid("attachment_audio_too_large");
   let read: Awaited<ReturnType<FileSystemPort["readBinaryFile"]>>;
@@ -325,26 +317,34 @@ async function resolveLocalAudioAttachment(context: LocalMediaContext): Promise<
       { signal: options.abortSignal },
     );
   } catch (error) {
-    return invalid(isFileSystemPortError(error) && error.code === "too_large"
-      ? "attachment_audio_too_large"
-      : "attachment_read_failed");
+    return invalid(
+      isFileSystemPortError(error) && error.code === "too_large"
+        ? "attachment_audio_too_large"
+        : "attachment_read_failed",
+    );
   }
   if (!isValidAudioInput(read.content, mime)) return invalid("attachment_audio_invalid");
-  return persistResolvedAudio({ ...attachment, filename }, index, mime, read.content, options, source);
+  const bytes = read.content;
+  const dataUrl = `data:${mime};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64")}`;
+  return persistResolvedAudio(
+    { ...attachment, filename },
+    index,
+    { mime, dataUrl, sizeBytes: bytes.byteLength },
+    options,
+    source,
+  );
 }
 
 async function persistResolvedAudio(
   attachment: TurnAttachment,
   index: number,
-  mime: AudioInputMimeType,
-  bytes: Uint8Array,
+  { mime, dataUrl, sizeBytes }: ValidatedAudioData,
   options: InlineMediaResolverOptions,
   source?: FilePartSource,
 ): Promise<ResolvedTurnAttachment> {
   if (!options.existingArtifactUri && (!options.artifactStore || !options.sessionId)) {
     throw new Error("Cannot persist audio attachment without a session artifact store");
   }
-  const dataUrl = `data:${mime};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64")}`;
   const resource = await persistAttachmentDataUrl(dataUrl, index, mime, options);
   return {
     contentBlock: {
@@ -353,16 +353,22 @@ async function persistResolvedAudio(
       mediaType: mime,
       dataUrl,
       source: {
-        id: `native-audio-attachment-${index + 1}`,
+        id: `attachment-${index + 1}`,
+        nativeAudio: true,
         kind: "inline",
         mimeType: mime,
-        sizeBytes: bytes.byteLength,
+        sizeBytes,
         placeholder: attachment.filename,
         uri: resource.metadata.artifactUri,
       },
     },
     filename: attachment.filename,
-    metadata: { ...resource.metadata, sizeBytes: bytes.byteLength, originalUrl: source ? attachment.path : undefined },
+    metadata: {
+      ...resource.metadata,
+      nativeAudio: true,
+      sizeBytes,
+      originalUrl: source ? attachment.path : undefined,
+    },
     mime,
     source,
     url: resource.url,

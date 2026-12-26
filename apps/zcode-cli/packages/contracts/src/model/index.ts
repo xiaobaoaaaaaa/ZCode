@@ -373,6 +373,8 @@ export type AttachmentKind = "local_file" | "resource" | "inline";
 
 export interface AttachmentRef {
   id: string;
+  /** 经原生录音入口校验，须按执行模型的 nativeAudioInput 能力投影。 */
+  nativeAudio?: true;
   kind: AttachmentKind;
   uri?: string;
   path?: string;

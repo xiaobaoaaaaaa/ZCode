@@ -97,10 +97,21 @@ describe("Read model-result harness", () => {
       expect.objectContaining({
         type: "file",
         name: "recording.wav",
+        source: expect.objectContaining({ nativeAudio: true }),
         mediaType: "audio/wav",
         dataUrl: `data:audio/wav;base64,${wave.toString("base64")}`,
       }),
     ]);
+  });
+
+  it("rejects a truncated Layer III frame before returning tool media", async () => {
+    const file = join(tmpDir, "truncated.mp3");
+    const fs = createMemoryFileSystem({ [file]: "" });
+    const content = Buffer.from("fffb906400", "hex");
+    fs.readBinaryFile = async () => ({ path: file, content, bytesRead: 5, sizeBytes: 5 });
+    await expect(readForModel({ file_path: file }, contextWith(fs))).rejects.toMatchObject({
+      context: expect.objectContaining({ code: "read_audio_input_invalid" }),
+    });
   });
 
   it("rejects a mislabeled WAV and a workspace escape", async () => {
@@ -122,7 +133,11 @@ describe("Read model-result harness", () => {
     const readBinary = vi.spyOn(fs, "readBinaryFile");
     const sessionStore = {
       getSession: async () => ({
-        permission: { version: 1, scope: "session", deny: [{ toolName: "Read", ruleContent: "private.wav" }] },
+        permission: {
+          version: 1,
+          scope: "session",
+          deny: [{ toolName: "Read", ruleContent: "private.wav" }],
+        },
       }),
     } as unknown as SessionStorePort;
     const result = await executeRead({ file_path: "private.wav" }, fs, { sessionStore });

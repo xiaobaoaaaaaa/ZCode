@@ -24,18 +24,52 @@ export function isAudioInputMimeType(mime: string): mime is AudioInputMimeType {
   return mime === "audio/mpeg" || mime === "audio/wav";
 }
 
+// ISO Layer III 表的索引 0 是 free format，无法从一个帧头推算长度。
+const MPEG1_LAYER3_KBPS = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+const MPEG2_LAYER3_KBPS = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+
+function hasCompleteMp3Frame(bytes: Uint8Array): boolean {
+  // 跳过可选 ID3v2 标签，标签本身不能作为音频帧。
+  let offset = 0;
+  if (bytes.length >= 10 && String.fromCharCode(...bytes.subarray(0, 3)) === "ID3") {
+    if (bytes.subarray(6, 10).some((byte) => byte > 127)) return false;
+    offset = 10 + bytes.subarray(6, 10).reduce((size, byte) => size * 128 + byte, 0);
+    if (bytes[3] === 4 && (bytes[5]! & 0x10) !== 0) offset += 10;
+  }
+  if (offset + 4 > bytes.length) return false;
+  const flags = bytes[offset + 1]!;
+  const version = (flags >> 3) & 3;
+  if (bytes[offset] !== 0xff || (flags & 0xe0) !== 0xe0 || version === 1 || (flags & 6) !== 2) {
+    return false;
+  }
+
+  // 只检查同步字会放过仅剩几字节的截断录音，导致后续每轮重放都会被上游拒绝。
+  const rate = bytes[offset + 2]!;
+  const kbps = (version === 3 ? MPEG1_LAYER3_KBPS : MPEG2_LAYER3_KBPS)[rate >> 4];
+  const baseHz = [44100, 48000, 32000][(rate >> 2) & 3];
+  if (!kbps || !baseHz) return false;
+  const hz = baseHz / (version === 3 ? 1 : version === 2 ? 2 : 4);
+  const padding = (rate >> 1) & 1;
+  const frameBytes = Math.floor(((version === 3 ? 144 : 72) * kbps * 1000) / hz) + padding;
+  return offset + frameBytes <= bytes.length;
+}
+
 /** 只校验容器格式与本地预算；音频解码和录音时长由模型 API 校验。 */
 export function isValidAudioInput(bytes: Uint8Array, mime: AudioInputMimeType): boolean {
   if (bytes.length > MAX_AUDIO_INPUT_BYTES) return false;
   if (mime === "audio/wav") {
-    if (bytes.length < 44 || String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
-        String.fromCharCode(...bytes.subarray(8, 12)) !== "WAVE") return false;
+    if (
+      bytes.length < 44 ||
+      String.fromCharCode(...bytes.subarray(0, 4)) !== "RIFF" ||
+      String.fromCharCode(...bytes.subarray(8, 12)) !== "WAVE"
+    )
+      return false;
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const end = view.getUint32(4, true) + 8;
     if (end > bytes.length) return false;
     let hasFormat = false;
     let hasData = false;
-    for (let offset = 12; offset + 8 <= end;) {
+    for (let offset = 12; offset + 8 <= end; ) {
       const chunk = String.fromCharCode(...bytes.subarray(offset, offset + 4));
       const size = view.getUint32(offset + 4, true);
       offset += 8;
@@ -47,18 +81,7 @@ export function isValidAudioInput(bytes: Uint8Array, mime: AudioInputMimeType): 
     return hasFormat && hasData;
   }
 
-  // MP3 允许前置 ID3v2 标签，但只有标签、不含音频帧的文件不能算成功。
-  let offset = 0;
-  if (bytes.length >= 10 && String.fromCharCode(...bytes.subarray(0, 3)) === "ID3") {
-    if (bytes.subarray(6, 10).some((byte) => byte > 127)) return false;
-    offset = 10 + bytes.subarray(6, 10).reduce((size, byte) => size * 128 + byte, 0);
-    if (bytes[3] === 4 && (bytes[5]! & 0x10) !== 0) offset += 10;
-  }
-  if (offset + 4 >= bytes.length) return false;
-  const flags = bytes[offset + 1]!;
-  const rate = bytes[offset + 2]!;
-  return bytes[offset] === 0xff && (flags & 0xe0) === 0xe0 && (flags & 0x18) !== 0x08 &&
-    (flags & 0x06) === 0x02 && (rate & 0xf0) !== 0xf0 && (rate & 0x0c) !== 0x0c;
+  return hasCompleteMp3Frame(bytes);
 }
 
 export function redactInlineAudioDataUrls(value: string): string {
@@ -71,7 +94,11 @@ export function isProviderVisibleAudioModelInputBlock(
   return block.type === "file" && isAudioInputMimeType(block.mediaType) && Boolean(block.dataUrl);
 }
 
-export type UnsupportedModelInputMediaKind = "image input" | "PDF input" | "video input" | "audio input";
+export type UnsupportedModelInputMediaKind =
+  | "image input"
+  | "PDF input"
+  | "video input"
+  | "audio input";
 
 export function isProviderVisibleModelInputMediaBlock(block: ModelMessageContentBlock): boolean {
   return (

@@ -7,9 +7,33 @@ import {
   formatPdfReferenceSize,
   getUnsupportedModelInputMediaKind,
   isPdfPath,
+  isValidAudioInput,
   isProviderVisibleModelInputMediaBlock,
   type ModelFileContentBlock,
 } from "../src/index.js";
+
+describe("MP3 frame bounds", () => {
+  it.each([
+    [0xfb, 0x90, 417], // MPEG-1, 128 kbps, 44.1 kHz
+    [0xfb, 0x92, 418], // 同上，带 padding
+    [0xf3, 0x80, 208], // MPEG-2, 64 kbps, 22.05 kHz
+    [0xe3, 0x80, 417], // MPEG-2.5, 64 kbps, 11.025 kHz
+  ])("requires the complete first frame (%i, %i)", (flags, rate, length) => {
+    const frame = new Uint8Array(length);
+    frame.set([0xff, flags, rate, 0x64]);
+    expect(isValidAudioInput(frame, "audio/mpeg")).toBe(true);
+    expect(isValidAudioInput(frame.subarray(0, -1), "audio/mpeg")).toBe(false);
+    const tagged = Uint8Array.from([73, 68, 51, 4, 0, 0, 0, 0, 0, 1, 0, ...frame]);
+    expect(isValidAudioInput(tagged, "audio/mpeg")).toBe(true);
+    expect(isValidAudioInput(tagged.subarray(0, -1), "audio/mpeg")).toBe(false);
+  });
+
+  it.each([0x00, 0xf0, 0x9c])("rejects an indeterminate frame length (%i)", (rate) => {
+    const bytes = new Uint8Array(1024);
+    bytes.set([0xff, 0xfb, rate, 0x64]);
+    expect(isValidAudioInput(bytes, "audio/mpeg")).toBe(false);
+  });
+});
 
 describe("model input media policy", () => {
   it("classifies unsupported images using shared model-visible placeholder text", () => {

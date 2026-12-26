@@ -10,7 +10,14 @@ describe("AI SDK tool result media projection", () => {
           role: "tool",
           toolCallId: "call_audio",
           toolName: "Read",
-          content: [{ type: "file", mediaType: "audio/wav", dataUrl: "data:audio/wav;base64,AA==" }],
+          content: [
+            {
+              type: "file",
+              mediaType: "audio/wav",
+              dataUrl: "data:audio/wav;base64,AA==",
+              source: { id: "recording", kind: "inline", nativeAudio: true },
+            },
+          ],
         },
         { role: "tool", toolCallId: "call_other", toolName: "Read", content: "Other result" },
       ],
@@ -25,6 +32,32 @@ describe("AI SDK tool result media projection", () => {
         { type: "file", mediaType: "audio/wav", data: "AA==" },
       ],
     });
+  });
+
+  it.each([
+    ["Read", undefined],
+    ["another-tool", true],
+  ] as const)("does not promote ordinary audio from %s to a recording", (toolName, nativeAudio) => {
+    const messages = toAiSdkMessages(
+      [
+        {
+          role: "tool",
+          toolCallId: "ordinary",
+          toolName,
+          content: [
+            {
+              type: "file",
+              mediaType: "audio/wav",
+              dataUrl: "data:audio/wav;base64,AQID",
+              source: { id: "native-audio-legacy", kind: "inline", nativeAudio },
+            },
+          ],
+        },
+      ],
+      { providerKind: "openai", apiFormat: "openai-responses", nativeAudioInput: true },
+    );
+    expect(messages.map(({ role }) => role)).toEqual(["tool"]);
+    expect(JSON.stringify(messages)).not.toContain("AQID");
   });
 
   it("accepts case-insensitive data URL schemes for image tool results", () => {

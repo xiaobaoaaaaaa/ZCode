@@ -78,6 +78,9 @@ export async function persistToolResultMediaAttachments(input: {
       url: artifactUri,
       metadata: {
         artifactUri,
+        ...(input.toolName === "Read" && block.source?.nativeAudio
+          ? { nativeAudio: true as const }
+          : {}),
         recoverability: "provider_ready",
         storageKind: "artifact",
         ...(block.source?.sizeBytes !== undefined ? { sizeBytes: block.source.sizeBytes } : {}),

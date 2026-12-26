@@ -17,7 +17,7 @@ export function createModelOptionMapFetch(input: {
   readonly values: ModelOptionValues;
 }): ProviderFetch {
   return async (request, init) => {
-    const bodyText = await readRequestBody(request, init);
+    const bodyText = await readJsonRequestBody(request, init);
     if (bodyText === undefined) return input.fetch(request, init);
     const body = parseJsonObject(bodyText);
     const patched = input.maps.apply(body, input.values);
@@ -30,7 +30,7 @@ export function createModelOptionMapFetch(input: {
   };
 }
 
-async function readRequestBody(
+export async function readJsonRequestBody(
   request: RequestInfo | URL,
   init: RequestInit | undefined,
 ): Promise<string | undefined> {
@@ -38,7 +38,7 @@ async function readRequestBody(
   // Option Map 是 reasoning/max-output 的唯一请求字段权威。若 SDK 改成非文本 Body 却静默
   // 跳过 Patch，请求仍会发出但丢失两个 Option；因此有 Body 时必须 fail-closed。
   if (init?.body !== undefined && init.body !== null) {
-    throw new Error("Model option maps require a JSON text request body.");
+    throw new Error("Model requests require a JSON text request body.");
   }
   if (request instanceof Request) return request.clone().text();
   return undefined;

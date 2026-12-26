@@ -6,6 +6,7 @@ import {
   ModelErrorCode,
 } from "@zcode/contracts";
 import { AiSdkModelAdapterError } from "./errors.js";
+import { readJsonRequestBody } from "./model-option-map-fetch.js";
 
 type ProviderFetch = typeof globalThis.fetch;
 
@@ -16,10 +17,10 @@ export function createOpenAIResponsesAudioFetch(
   responsesUrl: string,
 ): ProviderFetch {
   return async (input, init) => {
-    if (typeof init?.body !== "string" || !/data:audio\//i.test(init.body)) {
-      return regularFetch(input, init);
-    }
-    const body = asRecord(JSON.parse(init.body));
+    // Option Map 会把补丁后的正文放进 Request。只读 init 会绕过音频转换和官方端点检查。
+    const bodyText = await readJsonRequestBody(input, init);
+    if (!bodyText || !/data:audio\//i.test(bodyText)) return regularFetch(input, init);
+    const body = asRecord(JSON.parse(bodyText));
     if (!Array.isArray(body?.input)) return regularFetch(input, init);
     let totalBytes = 0;
     for (const item of body.input) {
@@ -68,7 +69,9 @@ export function createOpenAIResponsesAudioFetch(
       });
     }
     if (totalBytes === 0) return regularFetch(input, init);
-    const headers = new Headers(init.headers);
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
     headers.delete("content-length");
     // 仅音频请求跳过端点改写；文本仍使用原路由。重定向也不能带走音频正文。
     return officialFetch(input, {

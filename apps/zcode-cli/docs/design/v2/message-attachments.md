@@ -99,11 +99,25 @@ Desktop 专用媒体 scheme 必须在 `app.ready` 前以 `standard + secure + st
 官方 OpenAI API Key 和 ChatGPT / Codex 登录的固定 Responses 路由支持 `gpt-6.3-astra` 原始 MP3/WAV。Composer 附件和工作区 `Read` 共用媒体格式、限量读取、能力与预算检查。单个文件上限为 20 MiB，并以 [OpenAI 音频理解指南](https://developers.openai.com/api/docs/guides/audio-understanding) 的 inline 和整请求限制约束发送。不新增上传端点、持久化所有者或会话状态。
 
 ```text
-附件 ref → CLI 命令接纳 → core 附件解析 ──────────┐
-Read 调用 → 既有权限与工作区路径检查 → 工具结果 ──┴→ session artifact → 执行模型投影 → 对应官方 Responses
+本机路径或 Web File → V4 引用 → core 附件解析 ─┐
+Read → 工作区与权限检查 → 文件限量读取 ────────┴→ 校验 → session artifact + FilePart.metadata.nativeAudio
+冷恢复 → 标记与引用检查 → 同一套格式和大小校验
+校验成功 → 执行模型的能力与预算检查 → 官方 Responses
+校验失败 → 首次说明或不可用文本
 ```
 
-`FilePart`/工具结果引用保留可恢复的 session artifact。CLI 的请求投影才生成 base64。两条路由共用 `input_audio` 的 `audio_url` 编码；`Read` 结果先作为带原 `call_id` 的普通工具结果发送，然后复用视频先例在同一个请求中附上标记为工具来源的音频，且不修改会话历史。全部并行工具结果都先于该媒体消息。不支持的路线（包括同名第三方网关）只收到不可用文本，不接收字节。工具执行权限、桌面 continuous 和手机 replayable 边界不变；两种客户端的消息镜像都不携带音频数据。
+只有附件解析器与 `Read` 校验通过后才设置 `source.nativeAudio`，持久化在 `FilePart.metadata.nativeAudio`。在 Astra 的工具结果投影中，同时检查原始工具名 `Read` 与该标记。其他工具返回的普通音频不能进入后置媒体消息。旧的 `provider_ready` 标记不能证明用户曾发送原始音频。无标记时不读取音频正文。冷恢复按同一规则校验 artifact，拒绝 MIME、大小或格式不符的内容。MP3 须在可选 ID3v2 后至少包含一帧完整的 Layer III 数据。失败说明复用 `pathReferenceText`，原路径、错误码和说明不在重启时重新推断。
+
+上游的解码校验可能比本地更严格。官方音频请求收到明确的 `invalid_audio` 或 `invalid_audio_format` 后，该次请求照常报错，不自动重试。拒绝码无法定位具体文件时，以模型上次回复后新增的整批录音为单位，在后续上下文中替换为重新附加提示，保留早先已接受的录音、原始 artifact、工具配对及后续新附件。普通 400、取消或网络错误不触发。热态与冷恢复共用历史投影规则。
+
+```text
+执行模型拒绝 → runtime 记录 assistant 错误和音频拒绝标记 → MessageHistory 降级最近一批录音
+重启 → 按活动分支顺序回放 → 遇到该标记 → 同一降级 → 后续附件正常投影
+```
+
+Responses 适配器须同等处理 URL + init 和 Option Map 转交的 Request，保留生效的认证头与参数，音频只发往对应官方端点并禁用重定向。普通文本沿用原路由。
+
+`FilePart` 和工具结果保留 session artifact 的引用。无路径文件通过 V4 分块预传 base64。会话消息只保存引用，由 CLI 在请求时投影音频。两条路由共用 `input_audio` 的 `audio_url` 编码；`Read` 结果先作为带原 `call_id` 的普通工具结果发送，然后复用视频先例在同一个请求中附上标记为工具来源的音频，且不修改会话历史。全部并行工具结果都先于该媒体消息。不支持的路线（包括同名第三方网关）只收到不可用文本，不接收字节。工具执行权限、桌面 continuous 和手机 replayable 边界不变；两种客户端的消息镜像都不携带音频数据。
 
 ## 设计要点
 

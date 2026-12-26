@@ -516,7 +516,9 @@ export interface AttachmentStorageMetadata {
   storageKind?: "inline" | "artifact" | "local_ref" | "remote_ref" | "metadata_only";
   artifactUri?: string;
   originalUrl?: string;
-  /** 路径引用首次发送的完整说明；恢复时原样复用，不能用文件内容 preview 代替。 */
+  /** 仅由通过校验的录音附件或 Read 结果写入，旧版普通音频不可自动升级。 */
+  nativeAudio?: true;
+  /** 路径引用或附件降级时首次发送的完整说明，恢复时原样复用。 */
   pathReferenceText?: string;
   recoverability?: "provider_ready" | "rebuildable" | "preview_only" | "metadata_only" | "missing";
   preview?: {

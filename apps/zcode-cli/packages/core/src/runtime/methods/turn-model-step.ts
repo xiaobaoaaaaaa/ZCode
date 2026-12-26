@@ -1,4 +1,5 @@
 import { requestPerformanceSchema, type RequestPerformance } from "@zcode/shared";
+import { omitRejectedAudio } from "../../agent/file-part-hydration.js";
 import { committedToolSearchDelivery } from "./turn-output-token-continuation.js";
 import type { ToolSearchExecutionContext } from "@zcode/contracts";
 import { getTurnTools } from "./turn-tool-visibility.js";
@@ -575,9 +576,17 @@ async function runModelBackedTurnStepImpl(
     const persistedErrorCode =
       typeof finalErrorRecord?.code === "string" ? finalErrorRecord.code : undefined;
     const persistedErrorProjection = projectExecutionErrorPayload(finalError);
+    const attribution = persistedErrorProjection.attribution;
+    // 只响应官方录音路由明确的解码拒绝。普通请求错误、断网和 Stop 均不能丢弃录音。
     const persistedTurnResult = isTurnCancellationError(finalError, state.turnAbortSignal)
       ? "cancelled"
       : undefined;
+    const rejectedNativeAudio =
+      !persistedTurnResult &&
+      model.requestCapabilities?.nativeAudioInput &&
+      attribution?.source === "provider" &&
+      (attribution.providerErrorCode === "invalid_audio" ||
+        attribution.providerErrorCode === "invalid_audio_format");
     await this.persistAssistantMessage(
       assistantMessageId,
       state.userMessageId,
@@ -590,6 +599,7 @@ async function runModelBackedTurnStepImpl(
           data: {
             message: finalError instanceof Error ? finalError.message : String(finalError),
             ...(persistedErrorCode ? { code: persistedErrorCode } : {}),
+            ...(rejectedNativeAudio ? { rejectedNativeAudio: true } : {}),
             // live TurnError 有结构化归因，但 transcript 过去未持久化，冷恢复后会丢成 runtime。
             ...(persistedErrorProjection.attribution
               ? { attribution: persistedErrorProjection.attribution }
@@ -603,6 +613,7 @@ async function runModelBackedTurnStepImpl(
       modelTraceContext,
       model,
     );
+    if (rejectedNativeAudio) omitRejectedAudio(this.messageHistory);
     if (
       isModelContextExceededError(finalError) &&
       (await recoverModelStepAfterContextExceeded.call(

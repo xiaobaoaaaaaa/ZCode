@@ -111,20 +111,30 @@ export function toAiSdkMessages(
         const audio = Array.isArray(message.content)
           ? message.content.filter(isProviderVisibleAudioModelInputBlock)
           : [];
-        const audioParts = options.nativeAudioInput && !options.stripMedia && !message.isError
-          ? toToolResultMediaUserParts(audio, { ...options, toolName })
-          : [];
-        const content = Array.isArray(message.content) && audio.length > 0
-          ? message.content.map((block): ModelMessageContentBlock => {
-              if (!isProviderVisibleAudioModelInputBlock(block)) return block;
-              return {
-                type: "text",
-                text: audioParts.length > 0
-                  ? `[${block.name ?? "Audio from Read"}: attached after the tool results.]`
-                  : createUnsupportedModelInputMediaText(block, "audio input"),
-              };
-            })
-          : message.content;
+        // 只有 Read 校验过的录音能提升为后置用户输入，普通工具返回的二进制不能仅凭 MIME 发送。
+        const audioParts =
+          message.toolName === "Read" &&
+          options.nativeAudioInput &&
+          !options.stripMedia &&
+          !message.isError
+            ? toToolResultMediaUserParts(
+                audio.filter((block) => block.source?.nativeAudio),
+                { ...options, toolName },
+              )
+            : [];
+        const content =
+          Array.isArray(message.content) && audio.length > 0
+            ? message.content.map((block): ModelMessageContentBlock => {
+                if (!isProviderVisibleAudioModelInputBlock(block)) return block;
+                return {
+                  type: "text",
+                  text:
+                    block.source?.nativeAudio && audioParts.length > 0
+                      ? `[${block.name ?? "Audio from Read"}: attached after the tool results.]`
+                      : createUnsupportedModelInputMediaText(block, "audio input"),
+                };
+              })
+            : message.content;
         // 含 video 的 tool result 在所有 provider kind 上都强制 textify + 后置投影：
         // AI SDK tool result part 无 video 变体，anthropic 内嵌路径同样会丢失视频内容。
         const messageTextifyToolResult =
@@ -622,8 +632,11 @@ function contentBlockToAiSdkUserParts(
     }
 
     case "file": {
-      if (isProviderVisibleAudioModelInputBlock(block) &&
-          block.source?.id.startsWith("native-audio-") && !options.nativeAudioInput) {
+      if (
+        isProviderVisibleAudioModelInputBlock(block) &&
+        block.source?.nativeAudio &&
+        !options.nativeAudioInput
+      ) {
         return [{ type: "text", text: createUnsupportedModelInputMediaText(block, "audio input") }];
       }
       if (block.text !== undefined && block.text.length > 0) {

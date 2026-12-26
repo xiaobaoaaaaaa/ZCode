@@ -2,6 +2,8 @@ import http, { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generateText } from "ai";
 import { describe, expect, it, vi } from "vitest";
+import { compileModelOptionMaps } from "@zcode/model-option-map";
+import { createModelOptionMapFetch } from "../src/model/model-option-map-fetch.js";
 import { MAX_AUDIO_INPUT_BYTES } from "@zcode/contracts";
 import {
   createOpenAIResponsesAudioFetch,
@@ -48,6 +50,50 @@ describe("OpenAI Responses audio compatibility", () => {
     expect(JSON.parse(String(init?.body)).input[0].content).toEqual([
       { type: "input_audio", audio_url: dataUrl },
     ]);
+  });
+
+  it("preserves mapped Request options, authentication and endpoint restrictions", async () => {
+    const regular = vi.fn<typeof fetch>(
+      async (input, init) => new Response(await new Request(input, init).text()),
+    );
+    const direct = vi.fn<typeof fetch>(async (input, init) => {
+      const sent = new Request(input, init);
+      expect(sent.redirect).toBe("error");
+      expect(sent.method).toBe("POST");
+      expect(sent.headers.get("authorization")).toBe("Bearer fixture");
+      expect(sent.headers.has("content-length")).toBe(false);
+      return new Response(await sent.text());
+    });
+    const compat = createOpenAIResponsesAudioFetch(regular, direct, url);
+    const mapped = createModelOptionMapFetch({
+      fetch: compat,
+      maps: compileModelOptionMaps({
+        reasoningLevel: { map: "{}" },
+        maxOutputTokens: { map: "{'max_output_tokens': maxOutputTokens}" },
+      }),
+      values: { reasoningLevel: "disabled", maxOutputTokens: 7 },
+    });
+    const request = (target: string) =>
+      new Request(target, {
+        method: "POST",
+        headers: { authorization: "Bearer fixture", "content-length": "1" },
+        body: audioBody([dataUrl]),
+      });
+    const sent = await mapped(request(url));
+    expect(await sent.json()).toMatchObject({
+      max_output_tokens: 7,
+      input: [{ content: [{ type: "input_audio", audio_url: dataUrl }] }],
+    });
+    await expect(mapped(request("https://gateway.example/v1/responses"))).rejects.toThrow(
+      "official",
+    );
+    await expect(compat(url, { body: new Blob([audioBody([dataUrl])]) })).rejects.toThrow("JSON");
+    const text = '{"input":"hi"}';
+    expect(await (await compat(request(url), { body: text })).text()).toBe(text);
+    const plain = new Request(url, { method: "POST", body: text });
+    expect(await (await compat(plain)).text()).toBe(text);
+    expect(direct).toHaveBeenCalledTimes(1);
+    expect(regular).toHaveBeenCalledTimes(2);
   });
 
   it("does not send audio to another official endpoint", async () => {

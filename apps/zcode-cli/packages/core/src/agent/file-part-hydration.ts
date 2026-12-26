@@ -1,4 +1,6 @@
-import { isAudioInputMimeType } from "@zcode/contracts";
+import { isAudioInputMimeType, isProviderVisibleAudioModelInputBlock } from "@zcode/contracts";
+import type { MessageHistory } from "./message-history.js";
+import { parseInlineAudioDataUrl } from "../runtime/helpers/attachment-data-url.js";
 import type {
   AttachmentRef,
   FilePart,
@@ -6,16 +8,72 @@ import type {
   ToolArtifactStorePort,
 } from "@zcode/contracts";
 
+/** 上游可能拒绝结构完整但无法解码的录音。保留原始消息，只降级这次新增的模型输入。 */
+export function omitRejectedAudio(history: MessageHistory): void {
+  const entries = history.borrowReadOnlyRuntimeEntries();
+  // 每个成功的模型步骤是一个边界。Read 批次可能包括多个并行工具，不能破坏调用配对。
+  const boundary = entries.findLastIndex(
+    (entry) => entry.kind !== "attachment" && entry.message.role === "assistant",
+  );
+  let changed = false;
+  const projected = entries.map((entry, index) => {
+    if (index <= boundary || entry.kind === "attachment") return entry;
+    const { message } = entry;
+    if (!Array.isArray(message.content)) return entry;
+    const content = message.content.map((block): ModelMessageContentBlock => {
+      if (!isProviderVisibleAudioModelInputBlock(block) || !block.source?.nativeAudio) return block;
+      changed = true;
+      return {
+        type: "text",
+        text: `[Audio rejected: ${block.name ?? "recording"}. Please attach a valid MP3 or WAV.]`,
+      };
+    });
+    return { ...entry, message: { ...message, content } };
+  });
+  if (changed) history.replaceMessages(projected);
+}
+
 export async function filePartToContentBlock(
   part: FilePart,
   artifactStore: ToolArtifactStorePort | undefined,
 ): Promise<ModelMessageContentBlock> {
   const pathReferenceText = part.metadata?.pathReferenceText;
-  if (part.metadata?.storageKind === "local_ref" && typeof pathReferenceText === "string") {
+  if (
+    (part.metadata?.storageKind === "local_ref" ||
+      part.metadata?.storageKind === "metadata_only") &&
+    typeof pathReferenceText === "string"
+  ) {
     // 这是已发给模型的说明，不是文件内容；直接恢复原文，不重新读取或推测降级原因。
     return { type: "text", text: pathReferenceText };
   }
   const source = attachmentRefFromFilePart(part);
+  if (isAudioInputMimeType(part.mime)) {
+    // provider_ready 也用于旧普通附件。只有两个录音入口明确标记的 artifact 可以重放。
+    const metadata = part.metadata;
+    if (metadata?.nativeAudio !== true || metadata.recoverability !== "provider_ready") {
+      return { type: "text", text: `[Attached ${part.mime}: ${part.filename ?? "audio"}]` };
+    }
+    const artifactUri = durableArtifactUriFromFilePart(part);
+    const raw =
+      metadata.storageKind === "artifact" && artifactUri && part.url === artifactUri
+        ? await filePartDataUrl(part, artifactStore)
+        : undefined;
+    const audio = raw && parseInlineAudioDataUrl(raw, part.mime);
+    if (!audio || typeof audio === "string" || audio.sizeBytes !== metadata.sizeBytes) {
+      return {
+        type: "text",
+        text: `[Audio unavailable: ${part.filename ?? "audio"}. Please attach it again.]`,
+      };
+    }
+    return {
+      type: "file",
+      mediaType: audio.mime,
+      name: part.filename,
+      dataUrl: audio.dataUrl,
+      source: { ...source, nativeAudio: true },
+    };
+  }
+
   const dataUrl = await filePartDataUrl(part, artifactStore);
   if (isImageMime(part.mime) && dataUrl) {
     return {
@@ -35,13 +93,6 @@ export async function filePartToContentBlock(
     };
   }
 
-  // 只恢复持久化时已确认为模型输入的音频，不提升旧版普通二进制附件。
-  if (isAudioInputMimeType(part.mime) && part.metadata?.recoverability === "provider_ready" && dataUrl) {
-    return {
-      type: "file", mediaType: part.mime, name: part.filename, dataUrl,
-      source: { ...source, id: `native-audio-${part.id}` },
-    };
-  }
   if (isPdfMime(part.mime) && dataUrl) {
     return {
       type: "file",
@@ -135,7 +186,10 @@ async function filePartDataUrl(
 function attachmentRefFromFilePart(part: FilePart): AttachmentRef {
   const artifactUri =
     (part.source?.type === "file" || part.source?.type === "symbol") &&
-    (isImageMime(part.mime) || part.mime.startsWith("video/") || isPdfMime(part.mime))
+    (isImageMime(part.mime) ||
+      part.mime.startsWith("video/") ||
+      isAudioInputMimeType(part.mime) ||
+      isPdfMime(part.mime))
       ? durableArtifactUriFromFilePart(part)
       : undefined;
   return {
