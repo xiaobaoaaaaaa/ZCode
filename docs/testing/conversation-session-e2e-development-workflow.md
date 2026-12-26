@@ -7,6 +7,8 @@
 Provider 菜单选中态遵循当前组件的 `role=option` / `aria-selected`，并保留实际发送
 请求的 provider 身份断言，不能只验证菜单文本。
 
+AU01 使用页面内创建的无路径 WAV File 和磁盘文件共同发送，经真实 input change、预传和 V4 引用链路，分别核对首轮、工具轮与冷恢复的录音字节。该场景不代表实体手机验收。
+
 Composer 附件菜单在 `mousedown` 时完成选择并关闭。自动化触发同一选择事件，观察菜单是否实际触发文件 input 的 `click`，再用 WebDriver 注入磁盘文件；不以菜单卸载代替文件选择成功。音频用例选择模型后须确认模态模型菜单已关闭（模型触发器 `aria-expanded=false` 且面板已卸载），再点击附件按钮；仅发出 Escape 不等于焦点和指针已释放。
 
 验证窗口最小化与后台返回时，先等待原生 `restore` 事件完成，再激活 App、窗口和内容焦点；

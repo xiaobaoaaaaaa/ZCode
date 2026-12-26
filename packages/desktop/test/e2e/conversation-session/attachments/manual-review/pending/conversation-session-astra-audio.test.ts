@@ -7,6 +7,7 @@ import {
   TID_SETTINGS_BACK_BUTTON,
   TID_SETTINGS_SECTION_NAV,
   TID_TASK_SETTINGS_BUTTON,
+  TID_V4_COMPOSER,
   testId,
 } from "@zcode/shared/test-ids";
 import {
@@ -94,6 +95,9 @@ async function verifyAstraAudio(route: AudioRoute) {
     join(process.cwd(), "../ui/src/assets/notification-sounds/task-notification-pop.mp3"),
   );
   const wavData = `data:audio/wav;base64,${WAV.toString("base64")}`;
+  const inlineWav = Buffer.from(WAV);
+  inlineWav[inlineWav.length - 1] = 1;
+  const attachedUrls = [wavData, `data:audio/wav;base64,${inlineWav.toString("base64")}`];
   const mp3Data = `data:audio/mpeg;base64,${mp3.toString("base64")}`;
   await mkdir(root, { recursive: true });
   await Promise.all([writeFile(wavPath, WAV), writeFile(mp3Path, mp3)]);
@@ -151,21 +155,43 @@ async function verifyAstraAudio(route: AudioRoute) {
         ),
       { timeout: 30_000, timeoutMsg: "WAV 附件未就绪" },
     );
-    await sendV4Prompt(`${ATTACHED}: Listen to the attached recording.`);
+    // 浏览器 File 没有 Electron 磁盘路径，必须经过真实预传才能拿到可发送的引用。
+    await browser.execute(
+      (selector, bytes) => {
+        const input = document.querySelector<HTMLInputElement>(selector);
+        if (!input) throw new Error("未找到附件输入框");
+        const files = new DataTransfer();
+        files.items.add(new File([Uint8Array.from(bytes)], "inline.wav", { type: "audio/x-wav" }));
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      `[data-testid="${TID_V4_COMPOSER}"] input[type="file"]`,
+      Array.from(inlineWav),
+    );
+    await browser.waitUntil(
+      async () =>
+        (await getV4ComposerAttachments()).some(
+          (item) => item.text.includes("inline.wav") && item.uploadStatus === "ready",
+        ),
+      { timeout: 30_000, timeoutMsg: "无路径 WAV 附件预传未完成" },
+    );
+    await sendV4Prompt(`${ATTACHED}: Listen to the attached recordings.`);
     await waitForV4AssistantMessageContaining(`${ATTACHED}_OK`, 60_000);
     const first = await waitForV4Pane(
       (pane) => Boolean(pane.sessionId && pane.sessionId !== "draft") && !pane.canStop,
       "附件首轮未结束",
     );
-    expect(await waitForV4RowAttachments(60_000, ["attached.wav"])).toContain("attached.wav");
+    expect(await waitForV4RowAttachments(60_000, ["attached.wav", "inline.wav"])).toContain(
+      "attached.wav",
+    );
     const attached = await waitForWire(capturePath, responsesUrl, ATTACHED, false);
-    expect(audioUrls(attached)).toEqual([wavData]);
+    expect(audioUrls(attached)).toEqual(attachedUrls);
 
     await sendV4Prompt(`${READ}: Use Read on the workspace file from-read.mp3.`);
     await waitForV4AssistantMessageContaining(`${READ}_OK`, 60_000);
     await waitForV4Pane((pane) => !pane.canStop, "Read 轮次未结束");
     const read = await waitForWire(capturePath, responsesUrl, READ, false);
-    expect(audioUrls(read)).toEqual([wavData]);
+    expect(audioUrls(read)).toEqual(attachedUrls);
     const followup = await waitForWire(capturePath, responsesUrl, READ, true);
     const outputIndex = followup.findIndex(isReadOutput);
     expect(outputIndex).toBeGreaterThanOrEqual(0);
@@ -175,10 +201,10 @@ async function verifyAstraAudio(route: AudioRoute) {
     await Promise.all([unlink(wavPath), unlink(mp3Path)]);
     await reloadElectronSessionSafely(browser);
     await selectV4TaskById(first.sessionId!);
-    await sendV4Prompt(`${COLD}: Continue with the two recordings.`);
+    await sendV4Prompt(`${COLD}: Continue with the recordings.`);
     await waitForV4AssistantMessageContaining(`${COLD}_OK`, 60_000);
     const cold = await waitForWire(capturePath, responsesUrl, COLD, true);
-    expect(audioUrls(cold)).toEqual([wavData, mp3Data]);
+    expect(audioUrls(cold)).toEqual([...attachedUrls, mp3Data]);
   } finally {
     await proxy.stop();
   }

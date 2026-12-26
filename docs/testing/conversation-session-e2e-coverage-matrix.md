@@ -6,6 +6,10 @@
 
 ## Astra 原始音频 AU
 
+2026-12-26 Windows Desktop replay 两次均为 2/2 通过，最终产物见 `packages/desktop/.e2e-artifacts/desktop-e2e-20261226-042727-222`（`test-results.ndjson`、`astra-audio-wire.json`、`codex-audio-wire.json`）。AU01/AU02 和 AU04 都在同轮发送磁盘 WAV 和无路径 File，第二轮用 `Read` 打开 MP3，删除源文件并重启后仍按顺序发出三份正确的录音。两份运行日志均未匹配完整录音 base64。合成账号和本地代理未覆盖真实上游或实体手机。
+
+AU03 的 CLI 测试覆盖旧附件、损坏的 artifact、截断帧、失败说明一致性，以及上游明确拒绝附件或 `Read` 录音后的文字追问、重启和重新附加。
+
 | ID   | 验收入口                                              | 状态    |
 | ---- | ----------------------------------------------------- | ------- |
 | AU01 | 桌面 V4 附件发送、冷恢复与 CLI provider wire          | covered |

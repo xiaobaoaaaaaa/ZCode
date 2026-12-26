@@ -8,6 +8,7 @@ import { WORKSPACE_FILE_DRAG_MIME } from "@/lib/workspaceFileDrag.js";
 import {
   MAX_CHAT_ATTACHMENTS,
   MissingInlinePdfContentError,
+  OversizedInlineAudioAttachmentError,
   OversizedInlinePdfAttachmentError,
   OversizedInlineVideoAttachmentError,
   UnreadableAttachmentError,
@@ -225,6 +226,7 @@ class RemoteAttachmentNotStagedError extends Error {
 
 export function isTransientAttachmentUploadError(error: unknown): boolean {
   if (isAbortError(error)) return false;
+  if (error instanceof OversizedInlineAudioAttachmentError) return false;
   if (error instanceof OversizedInlineVideoAttachmentError) return false;
   if (error instanceof OversizedInlinePdfAttachmentError) return false;
   if (error instanceof MissingInlinePdfContentError) return false;
@@ -244,6 +246,37 @@ export function isTransientAttachmentUploadError(error: unknown): boolean {
   return !/(?:payloadTooLarge|invalidBase64|invalidServerProgress|frameTooLarge|permission|EACCES|ENOENT|not found|unsupported|远端附件未完成物化)/iu.test(
     message,
   );
+}
+
+function formatUploadError(intl: Pick<IntlInstance, "formatMessage">, error: unknown): string {
+  if (error instanceof OversizedInlineAudioAttachmentError) {
+    return intl.formatMessage(
+      { id: "chat.attachments.maxFileSize" },
+      { sizeMb: error.maxSizeBytes / (1024 * 1024) },
+    );
+  }
+  if (
+    error instanceof OversizedInlineVideoAttachmentError ||
+    error instanceof OversizedInlinePdfAttachmentError
+  ) {
+    const values = {
+      filename: error.filename,
+      size: formatAttachmentSize(error.sizeBytes),
+      maxSize: formatAttachmentSize(error.maxSizeBytes),
+    };
+    return error instanceof OversizedInlineVideoAttachmentError
+      ? intl.formatMessage({ id: "chat.attachments.oversizedInlineVideo" }, values)
+      : intl.formatMessage({ id: "chat.attachments.oversizedInlinePdf" }, values);
+  }
+  if (error instanceof MissingInlinePdfContentError) {
+    return intl.formatMessage(
+      { id: "chat.attachments.missingInlinePdfContent" },
+      { filename: error.filename },
+    );
+  }
+  if (error instanceof UnreadableAttachmentError)
+    return formatUnreadableAttachmentError(intl, error);
+  return error instanceof Error ? error.message : String(error);
 }
 
 /** 附件读取失败按原因给本地化文案。 */
@@ -498,36 +531,7 @@ export function useComposerAttachments(
           (candidate) => candidate.id === attachmentId,
         );
         if (!current) return;
-        // 结构化超限错误在 UI 层按 locale 格式化（与 chatAttachments 序列化边界约定一致）。
-        const message =
-          error instanceof OversizedInlineVideoAttachmentError
-            ? intl.formatMessage(
-                { id: "chat.attachments.oversizedInlineVideo" },
-                {
-                  filename: error.filename,
-                  size: formatAttachmentSize(error.sizeBytes),
-                  maxSize: formatAttachmentSize(error.maxSizeBytes),
-                },
-              )
-            : error instanceof OversizedInlinePdfAttachmentError
-              ? intl.formatMessage(
-                  { id: "chat.attachments.oversizedInlinePdf" },
-                  {
-                    filename: error.filename,
-                    size: formatAttachmentSize(error.sizeBytes),
-                    maxSize: formatAttachmentSize(error.maxSizeBytes),
-                  },
-                )
-              : error instanceof MissingInlinePdfContentError
-                ? intl.formatMessage(
-                    { id: "chat.attachments.missingInlinePdfContent" },
-                    { filename: error.filename },
-                  )
-                : error instanceof UnreadableAttachmentError
-                  ? formatUnreadableAttachmentError(intl, error)
-                  : error instanceof Error
-                    ? error.message
-                    : String(error);
+        const message = formatUploadError(intl, error);
         const transient = isTransientAttachmentUploadError(error);
         if (transient && current.autoRetryCount < 1) {
           updateItem(targetScopeKey, attachmentId, (item) => ({

@@ -7,6 +7,7 @@ import {
 } from "@zcode/shared";
 import { PROTOCOL_V4_LIMITS } from "@zcode/shared/zcode-protocol-v4";
 import {
+  OversizedInlineAudioAttachmentError,
   MissingInlineImageContentError,
   MissingInlinePdfContentError,
   OversizedInlineImageAttachmentError,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/chatAttachmentMetadata.js";
 
 export {
+  OversizedInlineAudioAttachmentError,
   MissingInlineImageContentError,
   MissingInlinePdfContentError,
   OversizedInlineImageAttachmentError,
@@ -69,12 +71,16 @@ const PDF_MIME_TYPE = "application/pdf";
 // 修法：这三个扩展名遇到 video/* 时丢弃浏览器类型、按扩展名推断，与 .tsx 走同一条文件附件路径。
 const TYPESCRIPT_SOURCE_EXTENSION = /\.[cm]?ts$/iu;
 
+function isRecordingMime(mime: string): boolean {
+  return mime === "audio/wav" || mime === "audio/mpeg";
+}
+
 function normalizeComposerMimeType(mimeType: string, filename: string): string {
   const normalized = mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  if (normalized === PDF_MIME_TYPE) return PDF_MIME_TYPE;
   const inferred = inferAttachmentMimeType(filename);
   // 系统 MIME 表可能把 WAV 标为 audio/x-wav 或通用二进制；预传需要使用稳定的类型。
-  if (inferred === "audio/wav" || inferred === "audio/mpeg") return inferred;
+  if (isRecordingMime(inferred)) return inferred;
+  if (normalized === PDF_MIME_TYPE) return PDF_MIME_TYPE;
   if (normalized.startsWith("video/") && TYPESCRIPT_SOURCE_EXTENSION.test(filename)) {
     return inferAttachmentMimeType(filename);
   }
@@ -196,7 +202,8 @@ export function restoreChatComposerAttachment(
   );
   const sizeBytes = "sizeBytes" in attachment ? (attachment.sizeBytes ?? 0) : 0;
 
-  if (attachment.localPath && !attachment.dataBase64) {
+  const audio = isRecordingMime(inferAttachmentMimeType(attachment.filename));
+  if (attachment.localPath && (audio || !attachment.dataBase64)) {
     return {
       id: nanoid(),
       filename: attachment.filename,
@@ -211,6 +218,12 @@ export function restoreChatComposerAttachment(
   }
 
   if (!attachment.dataBase64) {
+    if (audio) {
+      throw new UnreadableAttachmentError({
+        reason: "missingContent",
+        filename: attachment.filename,
+      });
+    }
     if (mimeType.startsWith("image/")) {
       if (!attachment.localPath && sizeBytes <= INLINE_IMAGE_ATTACHMENT_MAX_BYTES) {
         // 修复原因：小图片 metadata-only 状态没有 File/base64/localPath，后续发送一定不可读；
@@ -259,10 +272,12 @@ export function restoreChatComposerAttachment(
   // Bug 根因：video 恢复最初复用了只为 image 计算的 effectiveSizeBytes，导致可选或低报的
   // sizeBytes 绕过解码前上限。inline 媒体统一以正文长度为准，metadata 只提供下限。
   const estimatedSizeBytes =
-    hasImageBase64 || hasVideoBase64 || hasPdfBase64
+    hasImageBase64 || hasVideoBase64 || hasPdfBase64 || audio
       ? estimateDecodedBase64Bytes(attachment.dataBase64)
       : sizeBytes;
   const effectiveSizeBytes = Math.max(sizeBytes, estimatedSizeBytes);
+
+  if (audio) checkInlineAudioSize(attachment.filename, effectiveSizeBytes);
 
   if (hasImageBase64 && effectiveSizeBytes > INLINE_IMAGE_ATTACHMENT_MAX_BYTES) {
     if (attachment.localPath) {
@@ -330,6 +345,16 @@ export function restoreChatComposerAttachment(
 export function revokeChatComposerAttachment(attachment: ChatComposerAttachment) {
   if (attachment.objectUrl) {
     URL.revokeObjectURL(attachment.objectUrl);
+  }
+}
+
+function checkInlineAudioSize(filename: string, sizeBytes: number) {
+  if (sizeBytes > PROTOCOL_V4_LIMITS.attachmentMaxBytes) {
+    throw new OversizedInlineAudioAttachmentError({
+      filename,
+      sizeBytes,
+      maxSizeBytes: PROTOCOL_V4_LIMITS.attachmentMaxBytes,
+    });
   }
 }
 
@@ -446,6 +471,20 @@ export async function serializeChatComposerAttachment(
         ? { sourceKind: attachment.sourceKind, messageCount: attachment.messageCount }
         : {}),
       sizeBytes: attachment.sizeBytes,
+    };
+  }
+
+  // 无路径录音以前落入普通文件分支，只传了文件名，预传拿不到正文。先检查 File 的真实大小。
+  if (isRecordingMime(inferAttachmentMimeType(attachment.filename))) {
+    checkInlineAudioSize(
+      attachment.filename,
+      Math.max(attachment.sizeBytes, attachment.file?.size ?? 0),
+    );
+    return {
+      kind: "audio",
+      filename: attachment.filename,
+      mimeType,
+      dataBase64: await readAttachmentBase64(attachment),
     };
   }
 

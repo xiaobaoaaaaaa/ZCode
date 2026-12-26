@@ -28,6 +28,12 @@ export class OversizedInlineVideoAttachmentError extends OversizedInlineAttachme
   }
 }
 
+export class OversizedInlineAudioAttachmentError extends OversizedInlineAttachmentError {
+  constructor(options: { filename: string; maxSizeBytes: number; sizeBytes: number }) {
+    super("OversizedInlineAudioAttachmentError", "oversized-inline-audio-attachment", options);
+  }
+}
+
 export class OversizedInlinePdfAttachmentError extends OversizedInlineAttachmentError {
   constructor(options: { filename: string; maxSizeBytes: number; sizeBytes: number }) {
     super("OversizedInlinePdfAttachmentError", "oversized-inline-pdf-attachment", options);

@@ -2500,9 +2500,9 @@ runtime/relay case。tool-result 图片、PDF、compact media strip 不属于本
 
 | ID   | 前置状态与动作                                         | 必须断言                                                                                  | Review   |
 | ---- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- | -------- |
-| AU01 | 官方 Astra 会话手动附加 MP3/WAV 并发送                 | 原始字节与 MIME 通过 `input_audio` 发送；历史附件使用 durable 引用，冷恢复后可追问。      | accepted |
+| AU01 | 官方 Astra 会话通过本机路径和无路径 File 附加 MP3/WAV 并发送                 | 原始字节与 MIME 通过 `input_audio` 发送；历史附件使用 durable 引用，冷恢复后可追问。      | accepted |
 | AU02 | 用户仅指明工作区录音，模型调用 `Read`                  | 权限允许才读；tool result 带原 call ID 且无 base64，随后唯一音频作为 `input_audio` 投影。 | accepted |
-| AU03 | 拒绝 `Read`、坏文件/超限、切换非音频执行模型或 compact | 无许可则不读；不适用时不发送音频字节，显示明确原因；不改写原 artifact。                   | accepted |
+| AU03 | 拒绝 `Read`、截断 MP3、旧附件、超限、切换非音频执行模型或 compact | 无许可则不读；不适用时不发送音频字节，显示明确原因；不改写原 artifact。                   | accepted |
 | AU04 | 切换至已同步的 Codex `gpt-6.3-astra`，手动附加 WAV 并用 `Read` 读取 MP3 | 两条入口通过固定账号 Responses 发送原始 `input_audio`；验证请求级鉴权、工具顺序、冷恢复、compact 及切换不兼容模型后的省略。 | accepted |
 
 ## VI. Video Input / 视频输入与恢复
