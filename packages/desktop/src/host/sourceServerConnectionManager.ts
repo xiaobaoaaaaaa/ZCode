@@ -20,6 +20,7 @@ import {
   SOURCE_SERVER_UPGRADE_REQUIRED_ERROR_CODE,
   SOURCE_SERVER_UPDATE_IN_PROGRESS_ERROR_CODE,
   REMOTE_RECOVERY_BUDGET_EXHAUSTED_ERROR_CODE,
+  SOURCE_SERVER_RELEASE_COMPATIBILITY,
   ZCODE_COMPATIBILITY_MANIFEST,
   compareCompatibilityVersions,
   evaluateSourceServerCompatibility,
@@ -433,7 +434,11 @@ export class SourceServerConnectionManager {
       options.createAdapter ?? ((kind) => createSourceServerTransportAdapter(kind));
     this.connectServer = options.connectServer ?? connectServerRemoteOverDuplex;
     this.now = options.now ?? Date.now;
-    this.compatibilityManifest = options.compatibilityManifest ?? ZCODE_COMPATIBILITY_MANIFEST;
+    this.compatibilityManifest =
+      options.compatibilityManifest ??
+      (options.sourceServerArtifactPolicy === "development-content-addressed"
+        ? ZCODE_COMPATIBILITY_MANIFEST
+        : SOURCE_SERVER_RELEASE_COMPATIBILITY);
   }
 
   public async connect(

@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import {
+  SOURCE_SERVER_RELEASE_COMPATIBILITY,
   SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
   ZCODE_VERSION,
   normalizeRemoteAssetInstallMode,
@@ -62,11 +63,16 @@ async function verifyArchive(path: string, archive: SourceServerReleaseArchive):
   return (await sha256File(path)) === archive.sha256;
 }
 
-function readDescriptor(text: string): SourceServerReleaseDescriptor {
+const releaseVersion = SOURCE_SERVER_RELEASE_COMPATIBILITY.productVersion;
+
+function readDescriptor(
+  text: string,
+  expectedVersion = releaseVersion,
+): SourceServerReleaseDescriptor {
   const descriptor = sourceServerReleaseDescriptorSchema.parse(JSON.parse(text));
-  if (descriptor.version !== ZCODE_VERSION) {
+  if (descriptor.version !== expectedVersion) {
     throw new Error(
-      `Source Server descriptor version mismatch: expected ${ZCODE_VERSION}, received ${descriptor.version}`,
+      `Source Server descriptor version mismatch: expected ${expectedVersion}, received ${descriptor.version}`,
     );
   }
   return descriptor;
@@ -106,7 +112,7 @@ async function resolveLocalDescriptor(
 ): Promise<{ archive: SourceServerReleaseArchive; archivePath: string } | null> {
   const descriptorPath = join(releaseDir, SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME);
   if (!(await pathExists(descriptorPath))) return null;
-  const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"));
+  const descriptor = readDescriptor(await readFile(descriptorPath, "utf8"), ZCODE_VERSION);
   const archive = findArchive(descriptor, target);
   const archivePath = join(releaseDir, archive.fileName);
   if (!(await verifyArchive(archivePath, archive))) {
@@ -124,7 +130,7 @@ async function resolveRemoteDescriptor(
   const releaseBases = buildReleaseBaseCandidates(
     remoteAssets.remoteCdnBaseUrls ??
       (remoteAssets.remoteCdnBaseUrl ? [remoteAssets.remoteCdnBaseUrl] : []),
-    ZCODE_VERSION,
+    releaseVersion,
   );
   const descriptorUrls = buildReleaseAssetUrlCandidates(releaseBases, [
     SOURCE_SERVER_RELEASE_DESCRIPTOR_FILE_NAME,
@@ -280,7 +286,7 @@ async function resolveReleaseAsset(
       ? normalizeRemoteAssetInstallMode(remoteTarget.assetInstallMode)
       : "local-download-upload";
   const cacheRoot = remoteAssets.remoteCacheDir
-    ? join(remoteAssets.remoteCacheDir, "source-server", ZCODE_VERSION)
+    ? join(remoteAssets.remoteCacheDir, "source-server", releaseVersion)
     : null;
 
   if (
@@ -304,7 +310,7 @@ async function resolveReleaseAsset(
     return {
       localArchivePath: local.archivePath,
       target,
-      version: ZCODE_VERSION,
+      version: local.archive.version,
       sha256: local.archive.sha256,
       sizeBytes: local.archive.sizeBytes,
       urls: local.archive.urls,
@@ -323,7 +329,7 @@ async function resolveReleaseAsset(
       return {
         localArchivePath: local.archivePath,
         target,
-        version: ZCODE_VERSION,
+        version: local.archive.version,
         sha256: local.archive.sha256,
         sizeBytes: local.archive.sizeBytes,
         urls: local.archive.urls,
@@ -342,7 +348,7 @@ async function resolveReleaseAsset(
   if (installMode === "remote-download" || options.metadataOnly) {
     return {
       target,
-      version: ZCODE_VERSION,
+      version: archive.version,
       sha256: archive.sha256,
       sizeBytes: archive.sizeBytes,
       urls,
@@ -353,7 +359,7 @@ async function resolveReleaseAsset(
   return {
     localArchivePath: await downloadArchive(archive, urls, cacheRoot, remoteAssetNetwork, options),
     target,
-    version: ZCODE_VERSION,
+    version: archive.version,
     sha256: archive.sha256,
     sizeBytes: archive.sizeBytes,
     urls,

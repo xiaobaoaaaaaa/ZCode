@@ -268,7 +268,6 @@ function resolveRemoteCdnBaseUrls(
     ...options,
     env: ZCODE_ENV,
     overrideBaseUrl: raw,
-    version: ZCODE_VERSION,
   });
 }
 

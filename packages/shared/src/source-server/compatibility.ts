@@ -42,6 +42,19 @@ export function createCompatibilityManifest(
 
 export const ZCODE_COMPATIBILITY_MANIFEST = Object.freeze(createCompatibilityManifest());
 
+// 官方 CDN 没有 Personal 构建，握手也会把 Personal 后缀误判为比同基线服务端更旧的预发布版。
+// 仅发布态的控制端使用上游版本，开发态本地产物和客户端更新仍保留完整版本。
+function upstreamReleaseVersion(version: string): string {
+  return version.replace(/^(\d+\.\d+\.\d+)-personal\.[1-9]\d*$/u, "$1");
+}
+
+export const SOURCE_SERVER_RELEASE_COMPATIBILITY = Object.freeze(
+  createCompatibilityManifest(
+    upstreamReleaseVersion(ZCODE_VERSION),
+    upstreamReleaseVersion(ZCODE_MIN_COMPATIBLE_VERSION),
+  ),
+);
+
 interface ParsedVersion {
   major: number;
   minor: number;
