@@ -1,5 +1,11 @@
 # 个人版桌面发布
 
+## 4.2.0-personal.5：Astra 原生音频与 SSH 远程安装修复
+
+以 `v4.2.0-personal.4` 为基线，纳入 `26497546`、`52dadc56`、`bdb34519` 的 [Astra 音频输入](../ui/chat-file-attachments.md) 和 [远程服务版本修复](../specs/upstream-4.2.0-personal-integration.md)。
+桌面与更新渠道保留完整 Personal 版本，官方远程服务使用 4.2.0。Android versionCode 递增至 21。
+沿用五平台桌面和签名 Android 构建，公开前核对草稿资产及校验和。
+
 ## 4.2.0-personal.4：辅助对话浮窗与 GPT 推理回放修复
 
 从已发布的 `v4.2.0-personal.3` 创建发布分支，快进接收 `ef692741` 辅助对话全视图浮窗修复和
