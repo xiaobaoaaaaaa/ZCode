@@ -7,14 +7,12 @@ import { useZCodeIntl } from "@/i18n/IntlProvider.js";
 export interface TurnPerformanceSummaryProps {
   turnId: string;
   performance?: TurnPerformance;
-  running: boolean;
 }
 
 /** 只读 CLI turnHeader；Popover 开关由现有组件拥有，没有第二份统计状态。 */
 export const TurnPerformanceSummary = memo(function TurnPerformanceSummary({
   turnId,
   performance,
-  running,
 }: TurnPerformanceSummaryProps) {
   const { intl, locale } = useZCodeIntl();
   if (!performance || performance.requestCount === 0) return null;
@@ -32,10 +30,6 @@ export const TurnPerformanceSummary = memo(function TurnPerformanceSummary({
       ? performance.firstResponseTotalMs / performance.firstResponseCount
       : null;
   const speedText = tps === null ? null : `${number(tps)} tok/s`;
-  // 运行态带已完成请求数，明确此刻统计的样本量（用户 2026-11-13 决定，见 turn-performance-summary.md）。
-  const scope = running
-    ? intl.formatMessage({ id: "chat.performance.runningScope" }, { n: performance.requestCount })
-    : label("scope");
   const readings: [string, string][] = [
     ["requests", count(performance.requestCount)],
     ["speed", speedText ?? "—"],
@@ -57,15 +51,15 @@ export const TurnPerformanceSummary = memo(function TurnPerformanceSummary({
         <button
           type="button"
           data-testid={`turn-performance-${turnId}`}
-          aria-label={`${label("title")} · ${scope}${speedText ? ` · ${speedText}` : ""}${first !== null ? ` · ${label("first")} ${duration(first)}` : ""}`}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-ui-sm text-foreground-subtle hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`${label("title")}${speedText ? ` · ${speedText}` : ""}${first !== null ? ` · ${label("first")} ${duration(first)}` : ""}`}
+          className="inline-flex w-fit max-w-full shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui-sm text-foreground-subtle hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <GaugeIcon aria-hidden className="size-3.5 shrink-0" />
-          <span>{scope}</span>
-          {speedText ? <span className="whitespace-nowrap tabular-nums">· {speedText}</span> : null}
+          {speedText ? <span className="whitespace-nowrap tabular-nums">{speedText}</span> : null}
           {first !== null ? (
             <span className="hidden whitespace-nowrap tabular-nums @min-[480px]/conversation:inline">
-              · {label("firstShort")} {duration(first)}
+              {speedText ? "· " : ""}
+              {label("first")} {duration(first)}
             </span>
           ) : null}
         </button>

@@ -207,7 +207,7 @@ export function ChatLoading({
       aria-label={intl.formatMessage({ id: "common.loading" })}
       data-zcode-chat-loading-animate="true"
       {...props}
-      className={cn("inline-flex w-fit items-center gap-2", className)}
+      className={cn("inline-flex w-fit min-w-0 items-center gap-2 whitespace-nowrap", className)}
     >
       {/* 与摘要保持相同的 16px 图标槽，替换动效时不改变文字对齐。 */}
       <span data-chat-loading-icon className="flex size-4 shrink-0 items-center justify-center">
@@ -218,7 +218,7 @@ export function ChatLoading({
       </span>
       <span
         aria-hidden="true"
-        className="font-mono text-ui-caption tabular-nums text-foreground-subtle"
+        className="truncate font-mono text-ui-caption tabular-nums text-foreground-subtle"
       >
         {formatRunningWorkDuration(
           elapsedMs,

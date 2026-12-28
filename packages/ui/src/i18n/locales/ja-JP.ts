@@ -6364,6 +6364,7 @@ const jaJP: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "読み込みに失敗しました。再試行",
   "chat.message.time.yesterday": "昨日 {time}",
   "chat.message.retry": "再試行",
+  "chat.followUp.tapToFill": "タップで入力",
   "chat.loading.working": "作業中",
   "chat.history.workingFor": "{duration} 作業中",
   "chat.history.workedFor": "{duration}間作業しました",

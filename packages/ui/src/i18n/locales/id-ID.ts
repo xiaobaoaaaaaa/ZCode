@@ -6748,6 +6748,7 @@ const idID: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "Gagal memuat, coba lagi",
   "chat.message.time.yesterday": "Kemarin {time}",
   "chat.message.retry": "Coba lagi",
+  "chat.followUp.tapToFill": "Ketuk untuk mengisi",
   "chat.loading.working": "Sedang bekerja",
   "chat.history.workingFor": "Sedang bekerja selama {duration}",
   "chat.history.workedFor": "Telah bekerja selama {duration}",

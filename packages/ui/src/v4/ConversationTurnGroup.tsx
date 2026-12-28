@@ -210,10 +210,12 @@ function TurnChatLoadingSlot({
   apiRetry,
   eligible,
   initialElapsedMs,
+  performanceSummary,
 }: {
   apiRetry: ApiRetryState | null;
   eligible: boolean;
   initialElapsedMs: number;
+  performanceSummary?: React.ReactNode;
 }) {
   const { intl, locale } = useZCodeIntl();
   const retryStatus = useMemo(() => (apiRetry ? toRetryStatus(apiRetry) : null), [apiRetry]);
@@ -227,9 +229,13 @@ function TurnChatLoadingSlot({
       retryStatus.attempt >= MIN_VISIBLE_API_RETRY_ATTEMPT)
       ? retryStatus
       : null;
-  if (!visibleRetryStatus && !eligible) return null;
+  // 没有工作状态或正等待用户确认时仍可查看已完成请求，不为摘要伪造加载状态。
+  if (!visibleRetryStatus && !eligible) return performanceSummary ?? null;
   return (
-    <div data-zcode-chat-loading-slot="true" className="min-h-5">
+    <div
+      data-zcode-chat-loading-slot="true"
+      className={cn("flex min-h-5 min-w-0 items-center gap-2", visibleRetryStatus && "flex-wrap")}
+    >
       {visibleRetryStatus ? (
         <ChatApiRetryStatus apiRetry={visibleRetryStatus} intl={intl} locale={locale} />
       ) : (
@@ -237,6 +243,7 @@ function TurnChatLoadingSlot({
         // 更新反复重启可见性，并使 UI 晚于真实状态。
         <ChatLoading loading data-testid={TID_CHAT_LOADING} initialElapsedMs={initialElapsedMs} />
       )}
+      {performanceSummary}
     </div>
   );
 }
@@ -544,8 +551,13 @@ function OffPeakTurnCards({
   );
 }
 
+function hasHistoryStatus(segment: ConversationTurnWorkSegment) {
+  return segment.workStatus !== undefined && segment.workStatus.state !== "running";
+}
+
 function AssistantHistoryStatus({
   segment,
+  performanceSummary,
   open,
   highspeed,
   highspeedMeta,
@@ -553,6 +565,7 @@ function AssistantHistoryStatus({
   collapsible = true,
 }: {
   segment: ConversationTurnWorkSegment;
+  performanceSummary?: React.ReactNode;
   open: boolean;
   highspeed: boolean;
   highspeedMeta?: HighspeedMessageMeta;
@@ -592,29 +605,33 @@ function AssistantHistoryStatus({
         highspeed ? "border-icon-purple/30 pb-3 pl-1" : "border-[var(--color-border)]/50 pb-2",
       )}
     >
-      <Status
-        data-testid={
-          collapsible ? testId(TID_CHAT_ASSISTANT_HISTORY_TRIGGER, segment.key) : undefined
-        }
-        data-history-open={collapsible ? String(open) : undefined}
-        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-base text-foreground-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-input-border-focused)]"
-      >
-        <span
-          className={cn("truncate", highspeed && "font-medium leading-5 text-icon-purple")}
-          data-highspeed-duration={highspeed ? "true" : undefined}
+      <div className="flex min-w-0 max-w-full items-center gap-2">
+        <Status
+          data-testid={
+            collapsible ? testId(TID_CHAT_ASSISTANT_HISTORY_TRIGGER, segment.key) : undefined
+          }
+          data-history-open={collapsible ? String(open) : undefined}
+          className="group/history-message inline-flex min-w-0 items-center gap-2 text-left text-ui-base text-foreground-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-input-border-focused)]"
         >
-          {label}
-        </span>
-        {collapsible && !segment.assistantHistoryDefaultOpen ? (
-          <ChevronRightIcon
-            aria-hidden
-            className={cn(
-              "size-4 shrink-0 text-[var(--color-foreground-subtlest)] opacity-70 transition-transform",
-              open ? "rotate-90" : "rotate-0",
-            )}
-          />
-        ) : null}
-      </Status>
+          <span
+            className={cn("truncate", highspeed && "font-medium leading-5 text-icon-purple")}
+            data-highspeed-duration={highspeed ? "true" : undefined}
+          >
+            {label}
+          </span>
+          {collapsible && !segment.assistantHistoryDefaultOpen ? (
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-4 shrink-0 text-[var(--color-foreground-subtlest)] opacity-70 transition-transform",
+                open ? "rotate-90" : "rotate-0",
+              )}
+            />
+          ) : null}
+        </Status>
+        {/* 与折叠按钮并列，鼠标、触屏和键盘打开详情都不会切换工作段。 */}
+        {performanceSummary}
+      </div>
       {highspeed ? (
         <div className="ml-auto flex shrink-0 items-center gap-2 text-icon-purple">
           {savedDurationLabel ? (
@@ -681,6 +698,7 @@ function useContinuousGroupKeys<T>(
 
 function ConversationWorkSegmentFlow({
   segment,
+  performanceSummary,
   turnRunning,
   sourceCommandIds,
   context,
@@ -699,6 +717,7 @@ function ConversationWorkSegmentFlow({
   highspeedMeta,
 }: {
   segment: ConversationTurnWorkSegment;
+  performanceSummary?: React.ReactNode;
   turnRunning: boolean;
   sourceCommandIds: readonly string[];
   context: ConversationRowRenderContext;
@@ -729,13 +748,22 @@ function ConversationWorkSegmentFlow({
 
   // 恢复外层收纳时曾覆盖 staging 的去重条件，导致 Working 标题与 ChatLoading 同时显示。
   // 整轮运行中只保留加载提示，过程内容展开；内部工具分组仍独立管理自己的收纳。
-  const shouldShowHistoryStatus =
-    !turnRunning && segment.workStatus !== undefined && segment.workStatus.state !== "running";
   const firstAssistantFlowItemIndex = segment.flowItems.findIndex(
     (item) => item.kind !== "userInput",
   );
   let historyChunkIndex = 0;
   const open = turnRunning || segment.assistantHistoryDefaultOpen || historyOpen;
+  const historyStatus =
+    !turnRunning && hasHistoryStatus(segment) ? (
+      <AssistantHistoryStatus
+        segment={segment}
+        performanceSummary={performanceSummary}
+        sourceCommandIds={sourceCommandIds}
+        open={open}
+        highspeed={highspeed}
+        highspeedMeta={highspeedMeta}
+      />
+    ) : null;
 
   return (
     <Collapsible
@@ -747,7 +775,6 @@ function ConversationWorkSegmentFlow({
       className="history-message flex flex-col [&>*+*:not([data-slot='collapsible-content'])]:mt-5"
     >
       {segment.flowItems.map((item, index) => {
-        const showHistoryStatus = shouldShowHistoryStatus && index === firstAssistantFlowItemIndex;
         let content: React.ReactNode;
 
         if (item.kind === "userInput") {
@@ -802,28 +829,12 @@ function ConversationWorkSegmentFlow({
 
         return (
           <Fragment key={flowItemKeys[index]}>
-            {showHistoryStatus ? (
-              <AssistantHistoryStatus
-                segment={segment}
-                open={open}
-                highspeed={highspeed}
-                highspeedMeta={highspeedMeta}
-                sourceCommandIds={sourceCommandIds}
-              />
-            ) : null}
+            {index === firstAssistantFlowItemIndex ? historyStatus : null}
             {content}
           </Fragment>
         );
       })}
-      {shouldShowHistoryStatus && firstAssistantFlowItemIndex < 0 ? (
-        <AssistantHistoryStatus
-          segment={segment}
-          sourceCommandIds={sourceCommandIds}
-          open={open}
-          highspeed={highspeed}
-          highspeedMeta={highspeedMeta}
-        />
-      ) : null}
+      {firstAssistantFlowItemIndex < 0 ? historyStatus : null}
     </Collapsible>
   );
 }
@@ -831,6 +842,7 @@ function ConversationWorkSegmentFlow({
 function ConversationTurnFlow({
   unit,
   apiRetry,
+  performanceSummary,
   context,
   onFork,
   onRetry,
@@ -845,6 +857,7 @@ function ConversationTurnFlow({
 }: {
   unit: ConversationTurnRenderUnit;
   apiRetry: ApiRetryState | null;
+  performanceSummary?: React.ReactNode;
   context: ConversationRowRenderContext;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
@@ -924,11 +937,14 @@ function ConversationTurnFlow({
     workSegments.every(
       (segment) => segment.flowItems.length === 0 && segment.workStatus === undefined,
     ) &&
-    !showLoading
+    !showLoading &&
+    !performanceSummary
   ) {
     return null;
   }
 
+  // 引导可能将同一轮分成多个工作段，整轮统计只挂在最后一个可见状态旁。
+  const summaryIndex = unit.isRunning ? -1 : workSegments.findLastIndex(hasHistoryStatus);
   const latestAssistantTextRow = unit.latestAssistantTextRow;
   const canRetryLatestAssistant = latestAssistantTextRow?.actions?.canRetry === true;
   const canForkLatestAssistant = latestAssistantTextRow?.actions?.canFork === true;
@@ -937,10 +953,11 @@ function ConversationTurnFlow({
   // Collapsible。accepted guide 现在由 CLI workSegments 定界，每段组件自行维护折叠状态。
   return (
     <div className="flex flex-col gap-5 [&>[data-zcode-chat-loading-slot]:not(:first-child)]:-mt-2">
-      {workSegments.map((segment) => (
+      {workSegments.map((segment, index) => (
         <ConversationWorkSegmentFlow
           key={segment.key}
           segment={segment}
+          performanceSummary={index === summaryIndex ? performanceSummary : null}
           turnRunning={unit.isRunning}
           sourceCommandIds={[
             ...segment.flowItems.flatMap((item) =>
@@ -969,6 +986,7 @@ function ConversationTurnFlow({
         />
       ))}
       <TurnChatLoadingSlot
+        performanceSummary={summaryIndex < 0 ? performanceSummary : null}
         apiRetry={apiRetry}
         eligible={showLoading}
         initialElapsedMs={unit.workStatus?.durationMs ?? 0}
@@ -1023,6 +1041,7 @@ function resolveWorkflowNotification(
 function ConversationBackgroundResultWork({
   unit,
   apiRetry,
+  performanceSummary,
   context,
   onFork,
   onRetry,
@@ -1034,6 +1053,7 @@ function ConversationBackgroundResultWork({
 }: {
   unit: ConversationTurnRenderUnit;
   apiRetry: ApiRetryState | null;
+  performanceSummary?: React.ReactNode;
   context: ConversationRowRenderContext;
   onFork?: (target: ConversationRowTarget) => void;
   onRetry?: (target: ConversationRowTarget) => void;
@@ -1061,6 +1081,7 @@ function ConversationBackgroundResultWork({
   // 后台通知可能有结果，但主模型没有可见过程；原来的空容器仍占外层 gap，
   // 点击收起会在 display:none 时跳 20px。入口与内容共用同一份可见工作项投影。
   const historyItems = useConversationAssistantWorkItems(unit.assistantHistoryRows, context);
+  const showHistoryStatus = !unit.isRunning && !!unit.workStatus;
   const hasHistory = historyItems.length > 0;
   const hasFollowing = unit.assistantFollowingRows.length > 0;
   const showLoading = shouldShowTurnChatLoading({
@@ -1145,9 +1166,10 @@ function ConversationBackgroundResultWork({
       // 与普通工作段一致，历史间距进入动画层，避免收起末帧才删除 flex gap。
       className="history-message flex flex-col [&>*+*:not([data-slot='collapsible-content'])]:mt-5 [&>[data-zcode-chat-loading-slot]:not(:first-child)]:mt-3"
     >
-      {!unit.isRunning && unit.workStatus ? (
+      {showHistoryStatus ? (
         <AssistantHistoryStatus
           segment={historySegment}
+          performanceSummary={performanceSummary}
           collapsible={hasHistory}
           open={open}
           highspeed={false}
@@ -1208,6 +1230,7 @@ function ConversationBackgroundResultWork({
         />
       ) : null}
       <TurnChatLoadingSlot
+        performanceSummary={showHistoryStatus ? null : performanceSummary}
         apiRetry={apiRetry}
         eligible={showLoading}
         initialElapsedMs={unit.workStatus?.durationMs ?? 0}
@@ -1434,9 +1457,13 @@ function ConversationTurnGroupImpl({
       unit.workStatus?.state === "running";
   // checkpoint 为胶囊实时更新文件事实；消息轮尾摘要必须等本轮终态，不能随首次修改提前出现。
   const showFileSummary = !isOfficeMode && !unit.isRunning && Boolean(unit.header?.fileChanges);
+  const performanceSummary =
+    !unit.timelineOnly && (unit.header?.performance?.requestCount ?? 0) > 0 ? (
+      <TurnPerformanceSummary turnId={unit.turnId} performance={unit.header?.performance} />
+    ) : null;
   const hasAssistantTurnContent =
     hasAssistantWorkContent ||
-    (!unit.timelineOnly && (unit.header?.performance?.requestCount ?? 0) > 0) ||
+    performanceSummary !== null ||
     showFileSummary ||
     canRenderAssistantActions ||
     hasHookActions ||
@@ -1526,6 +1553,7 @@ function ConversationTurnGroupImpl({
                   />
                 ))}
                 <ConversationBackgroundResultWork
+                  performanceSummary={performanceSummary}
                   unit={unit}
                   apiRetry={apiRetry}
                   context={assistantRowContext}
@@ -1544,6 +1572,7 @@ function ConversationTurnGroupImpl({
               </>
             ) : (
               <ConversationTurnFlow
+                performanceSummary={performanceSummary}
                 unit={unit}
                 apiRetry={apiRetry}
                 context={assistantRowContext}
@@ -1597,14 +1626,7 @@ function ConversationTurnGroupImpl({
                 assistantCodeCommentProjectionEnabled={assistantCodeCommentProjectionEnabled}
               />
             ) : null}
-            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              {!unit.timelineOnly ? (
-                <TurnPerformanceSummary
-                  turnId={unit.turnId}
-                  performance={unit.header?.performance}
-                  running={unit.isRunning}
-                />
-              ) : null}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden">
               {canRenderAssistantActions && latestAssistantTextRow ? (
                 // 文件 summary 是整轮完成后的聚合结果；轮尾工具栏如果跟着
                 // assistant text 内联渲染，会插到 summary 前面，读起来像 summary 不是本轮收尾。
@@ -1683,6 +1705,7 @@ function ConversationTurnGroupImpl({
           </div>
         ) : (
           <ConversationTurnFlow
+            performanceSummary={performanceSummary}
             unit={unit}
             apiRetry={apiRetry}
             context={assistantRowContext}

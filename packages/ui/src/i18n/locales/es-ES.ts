@@ -6859,6 +6859,7 @@ const esES: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "Error al cargar, reintentar",
   "chat.message.time.yesterday": "Ayer {time}",
   "chat.message.retry": "Reintentar",
+  "chat.followUp.tapToFill": "Toca para insertar",
   "chat.loading.working": "Trabajando",
   "chat.history.workingFor": "Trabajando durante {duration}",
   "chat.history.workedFor": "Trabajó durante {duration}",

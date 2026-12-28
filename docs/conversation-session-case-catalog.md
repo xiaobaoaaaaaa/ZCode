@@ -3121,6 +3121,8 @@ P06 的状态空间只保留会改变落位的两类 guide 边界：完整 tool 
 
 P07 只调整同一 render unit 内的 DOM 装配顺序，不改写 CLI row、marker lane、协议或持久化。`forkNotice` 与 `goalVerify` 统一消费 `turnTailBoundary`，不按 marker type 特判；定时任务卡片和文件 summary 作为 turn-local 派生 UI 各取一个代表组合，桌面 hover 与手机常显只影响透明度，不扩展为 client mode × theme × locale 全排列。全 marker 的 timeline-only unit 与不处于连续后缀的 marker 保持原路径。
 
+[本轮性能摘要 PERF04–05](ui/turn-performance-summary.md)（accepted，浏览器验收）：对有 `turnHeader.performance` 的普通、引导多段及后台轮，运行时打开摘要，完成后用键盘或触屏再次打开；与「工作中」或最后可见工作状态同行且每轮只有一个按钮，操作不改变折叠。无工作状态保留入口，无已完成请求不显示。核对投影样本与详情请求数、平均响应，窄屏仅收起简略响应；不改变 P06 分段或投递语义。
+
 P08 只保留会改变滚动所有权的 `following` 与 `detached` 两种状态，并复用 CHL05/CHL07/CHL08 的长历史 controlled-stream candidate；嵌套工具详情只取会聚合为 Explore 的只读工具作为代表，不按工具类型继续展开组合。桌面 `desktop-continuous` 直接采样折叠高度、相邻正文位置、`scrollTop` 与 `following`；手机 Web 复用同一 renderer 组件，不复制 provider E2E，也不与主题、locale、workspace 类型继续做全排列。该 case 不改变 conversation projection、投递协议、折叠持久化语义或共享折叠动画时长。
 
 ## HK. Hooks Lifecycle / 钩子生命周期
@@ -6272,7 +6274,8 @@ SSV01/02/04 使用真实 Electron、Host 与 CLI；SSV03/05 同时保留 Electro
 - accepted：子代理通知有内容，父 Agent 唤醒后返回空正文；保留状态和标题，无折叠按钮、箭头或空内容区。点击状态不改变高度或滚动位置。
 - accepted：后台结果有可见工具历史和最终正文；展开/收起正常，内容隐藏前后不产生额外 20px 高度跳变，正文始终可见。
 - accepted：刷新恢复、桌面 480px / 1280px、手机 Web 390px、深浅主题沿用相同行为；通知原文仍为 model-only。
-- covered / pending-review：`packages/desktop/test/e2e/conversation-session/background/manual-review/pending/conversation-session-background-history-layout.test.ts`。macOS Electron 与手机 Web 回归 2/2 通过，证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261102-060326-836/`。候选未转正，不计入 formal/CI；Windows/Linux 与手机实机未验证。
+- covered / pending-review：`packages/desktop/test/e2e/conversation-session/background/manual-review/pending/conversation-session-background-history-layout.test.ts`。macOS Electron 与手机 Web 回归 2/2 通过，证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261102-060326-836/`。候选未转正，不计入 formal/CI；当时未验证 Windows/Linux 与手机实机。
+- 2026-12-28：Windows Electron 本地回放 2/2 通过，含 390px 手机 Web 模拟；单独校验工作状态，折叠按内容实际占位核对，阈值仍为 2px。证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261228-090507-495/`。
 
 ## XSG01 跨类型连续摘要（accepted，首版预览）
 

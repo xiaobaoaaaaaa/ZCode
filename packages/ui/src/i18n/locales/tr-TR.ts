@@ -6780,6 +6780,7 @@ const trTR: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "Yüklenemedi, tekrar dene",
   "chat.message.time.yesterday": "Dün {time}",
   "chat.message.retry": "Tekrar dene",
+  "chat.followUp.tapToFill": "Eklemek için dokunun",
   "chat.loading.working": "Çalışıyor",
   "chat.history.workingFor": "Çalışıyor ({duration})",
   "chat.history.workedFor": "{duration} boyunca çalıştı",

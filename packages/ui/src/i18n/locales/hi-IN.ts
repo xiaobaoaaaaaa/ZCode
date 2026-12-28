@@ -6534,6 +6534,7 @@ const hiIN: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "लोड नहीं हो सका। फिर कोशिश करें",
   "chat.message.time.yesterday": "कल {time}",
   "chat.message.retry": "फिर कोशिश करें",
+  "chat.followUp.tapToFill": "भरने के लिए टैप करें",
   "chat.loading.working": "काम चल रहा है",
   "chat.history.workingFor": "{duration} से काम चल रहा है",
   "chat.history.workedFor": "{duration} तक काम किया",

@@ -6346,6 +6346,7 @@ const ruRU: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "Ошибка загрузки, повторить",
   "chat.message.time.yesterday": "Вчера {time}",
   "chat.message.retry": "Повторить",
+  "chat.followUp.tapToFill": "Нажмите, чтобы вставить",
   "chat.loading.working": "Работаю",
   "chat.history.workingFor": "Работаю: {duration}",
   "chat.history.workedFor": "Время работы: {duration}",

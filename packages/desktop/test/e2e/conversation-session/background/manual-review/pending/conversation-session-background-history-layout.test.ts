@@ -124,7 +124,10 @@ async function assertEmptyHistory(marker: string) {
       )!;
       const turn = node.closest<HTMLElement>("[data-turn-key]")!;
       const shell = node.closest<HTMLElement>('[data-slot="collapsible"]')!;
-      const status = shell.firstElementChild as HTMLElement;
+      // 性能入口与工作状态同行，但不是历史折叠控件；直接点击并校验时长所属的状态元素。
+      const status = [...shell.querySelectorAll<HTMLElement>("span")].find(
+        (item) => item.childElementCount === 0 && /已工作|Worked/.test(item.textContent ?? ""),
+      )!.parentElement!;
       const viewport = turn.closest<HTMLElement>('[data-testid="v4-timeline"]')!;
       const before = { height: turn.getBoundingClientRect().height, top: viewport.scrollTop };
       status.click();
@@ -133,7 +136,9 @@ async function assertEmptyHistory(marker: string) {
           done({
             triggerCount: turn.querySelectorAll(selectors.trigger).length,
             contentCount: turn.querySelectorAll(selectors.content).length,
-            statusButtons: status.querySelectorAll("button, [role=button], svg").length,
+            statusButtons:
+              Number(status.matches("button, [role=button]")) +
+              status.querySelectorAll("button, [role=button], svg").length,
             status: status.textContent,
             rawResultVisible: turn.innerText.includes(title + "_CHILD_RESULT"),
             heightDelta: turn.getBoundingClientRect().height - before.height,
@@ -182,12 +187,21 @@ async function toggleHistory(open: boolean) {
       const content = shell.querySelector<HTMLElement>(selectors.content)!;
       const started = performance.now();
       const samples: Sample[] = [];
-      const sample = () => ({
-        height: shell.getBoundingClientRect().height,
-        contentHeight: content.getBoundingClientRect().height,
-        hidden: getComputedStyle(content).display === "none",
-        elapsed: performance.now() - started,
-      });
+      const sample = () => {
+        const style = getComputedStyle(content);
+        const hidden = style.display === "none";
+        // 历史徽标用 pb-1 和 -mb-1 扩展绘制边界，边框盒比实际占位多 4px。
+        // 隐藏后外边距也不参与布局，按实际占位扣减，仍检测外层 gap 的末帧跳变。
+        const contentHeight = hidden
+          ? 0
+          : content.getBoundingClientRect().height + parseFloat(style.marginBottom);
+        return {
+          height: shell.getBoundingClientRect().height,
+          contentHeight,
+          hidden,
+          elapsed: performance.now() - started,
+        };
+      };
       samples.push(sample());
       trigger.click();
       let stable = 0;
@@ -219,15 +233,15 @@ async function toggleHistory(open: boolean) {
     { title: TITLE, trigger: TRIGGER, content: CONTENT },
     open,
   )) as { samples: Sample[]; settled: boolean; finalVisible: boolean };
+  await writeFile(
+    join(artifacts(), open ? "background-open.json" : "background-close.json"),
+    JSON.stringify(result, null, 2),
+  );
   expect(result.settled).toBe(true);
   expect(result.finalVisible).toBe(true);
   // 外层不应在内容 display:none 时额外丢失一个 gap；动画全过程的非内容高度保持一致。
   const baseHeights = result.samples.map((sample) => sample.height - sample.contentHeight);
   expect(Math.max(...baseHeights) - Math.min(...baseHeights)).toBeLessThanOrEqual(2);
-  await writeFile(
-    join(artifacts(), open ? "background-open.json" : "background-close.json"),
-    JSON.stringify(result, null, 2),
-  );
 }
 
 describe("BGH01 后台结果空历史与折叠高度", () => {

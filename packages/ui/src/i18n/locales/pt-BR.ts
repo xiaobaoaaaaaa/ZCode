@@ -6801,6 +6801,7 @@ const ptBR: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "Falha ao carregar, tentar novamente",
   "chat.message.time.yesterday": "Ontem {time}",
   "chat.message.retry": "Tentar novamente",
+  "chat.followUp.tapToFill": "Toque para inserir",
   "chat.loading.working": "Trabalhando",
   "chat.history.workingFor": "Trabalhando há {duration}",
   "chat.history.workedFor": "Trabalhou por {duration}",

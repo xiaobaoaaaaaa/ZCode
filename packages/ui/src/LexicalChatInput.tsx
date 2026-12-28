@@ -22,6 +22,8 @@ import {
 } from "@/shortcuts/composerShortcuts.js";
 import { useEffectiveShortcutBindings } from "@/shortcuts/useShortcutBindings.js";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useZCodeIntl } from "@/i18n/IntlProvider.js";
+import { useLexicalIsTextContentEmpty } from "@lexical/react/useLexicalIsTextContentEmpty";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
@@ -68,7 +70,10 @@ import {
 import { logger } from "./logger.js";
 import { recordInputLag } from "./lib/uiPerfArmsTelemetry.js";
 import { navigatePromptHistory } from "./lib/promptHistory.js";
-import { resolveMobileInputTextSizeClassName } from "@/lib/mobileTextInput.js";
+import {
+  resolveMobileInputTextSizeClassName,
+  useIsMobileTextInputViewport,
+} from "@/lib/mobileTextInput.js";
 import type { MentionItemData } from "@/mentions/mentionTypes.js";
 import type { ComposerMentionPrefill } from "@/store/zcodeSessionStoreTypes.js";
 
@@ -727,6 +732,97 @@ function selectAfterPromptMentionById(mentionId: string): boolean {
   return true;
 }
 
+// Lexical 的占位层带 aria-hidden，交互按钮放在同级，保留读屏和键盘入口。
+function FollowUpCompletion({ text, textClassName }: { text: string; textClassName: string }) {
+  const [editor] = useLexicalComposerContext();
+  const { intl } = useZCodeIntl();
+  const mobile = useIsMobileTextInputViewport();
+  const empty = useLexicalIsTextContentEmpty(editor, false);
+  const $accept = useCallback(
+    (fromClick = false) => {
+      if (!editor.isEditable() || editor.isComposing()) return false;
+      const root = $getRoot();
+      const paragraph = root.getFirstChild();
+      if (
+        root.getChildrenSize() !== 1 ||
+        !$isParagraphNode(paragraph) ||
+        paragraph.getChildrenSize() !== 0
+      )
+        return false;
+      const selection = fromClick ? paragraph.selectEnd() : $getSelection();
+      if (!$isRangeSelection(selection) || !selection.isCollapsed()) return false;
+      selection.insertText(text);
+      return true;
+    },
+    [editor, text],
+  );
+
+  useEffect(() => {
+    if (!empty) return;
+    return editor.registerCommand(
+      KEY_TAB_COMMAND,
+      (event) => {
+        if (
+          event.defaultPrevented ||
+          event.isComposing ||
+          event.shiftKey ||
+          event.ctrlKey ||
+          event.altKey ||
+          event.metaKey ||
+          !$accept()
+        )
+          return false;
+        event.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+  }, [editor, empty, $accept]);
+
+  useEffect(() => {
+    if (!mobile || !empty) return;
+    // 软键盘可能不派发 keydown；在 Lexical 处理前只采纳可取消的单个空格，不拦截组词或粘贴。
+    const onBeforeInput = (event: InputEvent) => {
+      if (
+        !event.cancelable ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.inputType !== "insertText" ||
+        event.data !== " "
+      )
+        return;
+      editor.update(() => {
+        if (!$accept()) return;
+        event.preventDefault();
+        event.stopPropagation();
+      });
+    };
+    return editor.registerRootListener((root, previous) => {
+      previous?.removeEventListener("beforeinput", onBeforeInput, true);
+      root?.addEventListener("beforeinput", onBeforeInput, true);
+    });
+  }, [editor, empty, mobile, $accept]);
+
+  if (!empty) return null;
+  return (
+    <button
+      type="button"
+      className={`absolute left-0 top-0 flex max-w-full items-start gap-2 text-left text-foreground-subtlest hover:text-foreground-subtle ${textClassName}`}
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={() => {
+        editor.update(() => {
+          if ($accept(true)) editor.getRootElement()?.focus({ preventScroll: true });
+        });
+      }}
+    >
+      <span className={mobile ? "line-clamp-2 wrap-anywhere" : "wrap-anywhere"}>{text}</span>
+      <span className="shrink-0 rounded border border-card-border px-1 text-ui-xs">
+        {mobile ? intl.formatMessage({ id: "chat.followUp.tapToFill" }) : "Tab"}
+      </span>
+    </button>
+  );
+}
+
 /**
  * 键盘行为插件：Enter 发送，Shift+Enter 换行
  *
@@ -734,7 +830,6 @@ function selectAfterPromptMentionById(mentionId: string): boolean {
  * 阻止 Lexical 默认的段落插入行为。
  */
 function KeyboardPlugin({
-  tabCompletion,
   onSubmit,
   onModifiedSubmit,
   disabled,
@@ -748,7 +843,6 @@ function KeyboardPlugin({
   submitDisabled?: boolean;
   allowSubmitWhenEmpty?: boolean;
   enterSubmits: boolean;
-  tabCompletion?: string;
 }) {
   const [editor] = useLexicalComposerContext();
   // 作用域改绑层：读生效表的 composer 命令切片；ref 透传避免按键监听重挂。
@@ -763,39 +857,6 @@ function KeyboardPlugin({
   };
 
   useEffect(() => {
-    const unregisterTab = editor.registerCommand(
-      KEY_TAB_COMMAND,
-      (event) => {
-        if (
-          !tabCompletion ||
-          disabled ||
-          event.defaultPrevented ||
-          event.isComposing ||
-          editor.isComposing() ||
-          event.shiftKey ||
-          event.ctrlKey ||
-          event.altKey ||
-          event.metaKey
-        )
-          return false;
-        const selection = $getSelection();
-        const root = $getRoot();
-        const paragraph = root.getFirstChild();
-        if (
-          !$isRangeSelection(selection) ||
-          !selection.isCollapsed() ||
-          root.getChildrenSize() !== 1 ||
-          !$isParagraphNode(paragraph) ||
-          paragraph.getTextContentSize() !== 0 ||
-          paragraph.getChildrenSize() > 0
-        )
-          return false;
-        event.preventDefault();
-        selection.insertText(tabCompletion);
-        return true;
-      },
-      COMMAND_PRIORITY_LOW,
-    );
     const unregisterEnter = editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event: KeyboardEvent | null) => {
@@ -1041,7 +1102,6 @@ function KeyboardPlugin({
     );
 
     return () => {
-      unregisterTab();
       unregisterEnter();
       unregisterBackspace();
       unregisterRootListener();
@@ -1054,7 +1114,6 @@ function KeyboardPlugin({
     };
   }, [
     allowSubmitWhenEmpty,
-    tabCompletion,
     disabled,
     editor,
     enterSubmits,
@@ -1844,44 +1903,29 @@ export function LexicalChatInput({
   // Lexical 的 ContentEditable props 是一个互斥联合类型，
   // aria-placeholder 一旦出现就要求 placeholder 同时存在。
   // 之前直接写三元 JSX，TypeScript 在合并两条分支时没有正确保留这组联动约束，导致误报缺少 placeholder。
+  const textClassName = resolveMobileInputTextSizeClassName({ avoidIosInputFocusZoom });
   const contentEditableProps: React.ComponentProps<typeof ContentEditable> =
     tabCompletion || placeholder
       ? {
           "aria-placeholder": tabCompletion || placeholder || "",
-          placeholder: (
+          placeholder: tabCompletion ? (
+            () => null
+          ) : (
             <div
-              className={`pointer-events-none absolute left-0 top-0 ${compactPlaceholder ? "line-clamp-2" : ""} ${resolveMobileInputTextSizeClassName(
-                {
-                  avoidIosInputFocusZoom,
-                },
-              )} text-foreground-subtlest`}
+              className={`pointer-events-none absolute left-0 top-0 ${compactPlaceholder ? "line-clamp-2" : ""} ${textClassName} text-foreground-subtlest`}
             >
-              {tabCompletion || placeholder}
-              {tabCompletion && (
-                <kbd
-                  aria-hidden="true"
-                  className="ml-2 rounded border border-card-border px-1 text-ui-xs"
-                >
-                  Tab
-                </kbd>
-              )}
+              {placeholder}
             </div>
           ),
         }
-      : {
-          placeholder: null,
-        };
+      : { placeholder: null };
 
   const heightClassName = expanded ? "h-[50dvh]" : "max-h-40";
   const contentEditable = (
     <ContentEditable
       // Bugfix: mention node 使用固定行高的 inline-flex chip，普通正文如果继承浏览器 normal line-height，
       // 在 token 后继续输入文字时会按不同 line box 计算基线；这里显式收口正文行高，并允许手机远控使用 16px 防止 iOS 聚焦放大。
-      className={`min-h-10 ${heightClassName} overflow-y-auto ${resolveMobileInputTextSizeClassName(
-        {
-          avoidIosInputFocusZoom,
-        },
-      )} text-foreground outline-none`}
+      className={`min-h-10 ${heightClassName} overflow-y-auto ${textClassName} text-foreground outline-none`}
       data-testid={inputTestId}
       onFocus={onFocus}
       {...contentEditableProps}
@@ -1907,6 +1951,9 @@ export function LexicalChatInput({
       <LexicalComposer initialConfig={initialConfig}>
         <div className="relative">
           <PlainTextPlugin contentEditable={contentEditable} ErrorBoundary={LexicalErrorBoundary} />
+          {tabCompletion && !disabled && (
+            <FollowUpCompletion text={tabCompletion} textClassName={textClassName} />
+          )}
           <HistoryPlugin />
           <PromptClipboardPlugin />
           <TextContentPlugin
@@ -1917,7 +1964,6 @@ export function LexicalChatInput({
             taskId={taskId}
           />
           <KeyboardPlugin
-            tabCompletion={tabCompletion}
             onSubmit={handleSubmit}
             onModifiedSubmit={onModifiedSubmit}
             disabled={disabled}

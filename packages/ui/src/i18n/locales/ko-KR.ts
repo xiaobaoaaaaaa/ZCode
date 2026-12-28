@@ -6208,6 +6208,7 @@ const koKR: Record<string, string> = {
   "chat.message.toolSnapshot.retry": "불러오기 실패, 다시 시도",
   "chat.message.time.yesterday": "어제 {time}",
   "chat.message.retry": "다시 시도",
+  "chat.followUp.tapToFill": "탭하여 입력",
   "chat.loading.working": "작업 중",
   "chat.history.workingFor": "{duration} 동안 작업 중",
   "chat.history.workedFor": "{duration} 동안 작업함",

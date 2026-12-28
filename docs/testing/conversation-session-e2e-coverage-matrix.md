@@ -7499,6 +7499,7 @@ CR-01 真实回放：`packages/desktop/.e2e-artifacts/desktop-e2e-20261102-07510
 - accepted：后台结果有可见工具历史和最终正文；展开/收起正常，内容隐藏前后不产生额外 20px 高度跳变，正文始终可见。
 - accepted：刷新恢复、桌面 480px / 1280px、手机 Web 390px、深浅主题沿用相同行为；通知原文仍为 model-only。
 - covered / pending-review：`packages/desktop/test/e2e/conversation-session/background/manual-review/pending/conversation-session-background-history-layout.test.ts`，macOS Electron 回归 2/2 通过，包含真实 Host/CLI 通知链和手机 Web 390px 深浅主题。证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261102-060326-836/`。
+- 2026-12-28：Windows Electron 本地回放 2/2 通过，含 390px 手机 Web 模拟；单独校验工作状态，折叠按内容实际占位核对，阈值仍为 2px。证据：`packages/desktop/.e2e-artifacts/desktop-e2e-20261228-090507-495/`。
 - 空历史的 trigger/content 数量均为 0，点击状态的高度/滚动差值均为 0；刷新后从任务列表重开保持相同结果。有历史的展开/收起共 45 帧，外壳高度减去动画内容高度的极差为 0px，最终正文一直可见。fixture 命中断言确认子代理确实返回非空结果，父回复使用空响应。
 - 根/E2E 类型、lint、架构、case-local fixture 检查及受影响工程用例通过。全量 coverage audit 仍有基线问题：`conversation-session-background` 的 ledger 缺少两条历史工具后通知 fixture；`conversation-session-v4-background-work` 的取消通知 metadata 不一致，本次未改这两组文件。
 - 候选未转正，不计入 formal/CI；Windows/Linux 与手机实机未验证。
@@ -7879,7 +7880,7 @@ case 定义见 `docs/conversation-session-case-catalog.md`「静默提醒」。s
 | Cases     | Evidence                                                                                                 | Status                                                                                                                                              |
 | --------- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PERF01–03 | `apps/zcode-cli/packages/bootstrap/tests/turn-performance.test.ts`；CLI runtime 持久化测试               | covered（CLI）：347 项 Bootstrap 与 193 项 Core 回归通过；证据 `packages/desktop/.e2e-artifacts/turn-performance/validation.md`                     |
-| PERF04–05 | `packages/ui/test/browser/manual-review/pending/turn-performance.test.mjs`（真实 ConversationTurnGroup） | covered（browser）：4 组桌面/手机宽度及主题验收通过；截图与日志 `packages/desktop/.e2e-artifacts/turn-performance`。Electron/真实手机远端链路未实测 |
+| PERF04–05 | `packages/ui/test/browser/manual-review/pending/turn-performance.test.mjs`（真实 ConversationTurnGroup） | covered（browser）：2026-12-28 桌面与手机模拟、中英深浅色 4 组通过；运行/完成同行、独立开合、多段唯一、无状态入口、请求数及平均响应。证据：`packages/desktop/.e2e-artifacts/turn-performance/` |
 
 XSG03 流式摘要同步与动画（covered / pending-review，2026-11-11）：候选 `packages/ui/test/browser/manual-review/pending/queued-summary-streaming.test.mjs` 在 macOS Chrome 的生产 React 中 16/16 通过；覆盖 390px/1200px、浅色英文/深色中文、连续 200 次增长、独立/双层摘要、同 key 节点保持、横向跟随与遮罩、换行、队列刷新/插队、动画关闭/恢复/reduced motion、完成与卸载。补充真实纵向 transform 断言后，动画 4/4 通过。加载发布基线 `692af48e` 的旧摘要组件时，同一组头用例仍因 React #185 失败。证据：`packages/desktop/.e2e-artifacts/queued-summary-streaming/` 下的 `baseline-react-185.log`、`regression-16.log`、`vertical-animation-4.log`、`stream-*.png` 与 `animation-*.json`。仅共享组件浏览器验收，不代表完整 Electron/Agent、实体手机远控或 Windows/Linux 验收；候选未晋升 formal/CI。
 
