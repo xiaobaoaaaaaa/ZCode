@@ -5449,7 +5449,9 @@ const ptBR: Record<string, string> = {
   "settings.modelProvider.help.maxOutputTokens":
     "O número máximo de tokens que uma única solicitação ao modelo pode gerar.\nNão exceda o limite real do modelo.",
   "settings.modelProvider.help.inputModalities":
-    "Defina os tipos de conteúdo que o modelo pode receber:\n\n- **Texto**: recebe conteúdo de texto. Obrigatório.\n- **Imagens**: recebe conteúdo de imagem.\n- **Vídeo**: recebe conteúdo de vídeo.\n- **PDF**: recebe documentos PDF diretamente.",
+    "Defina os tipos de conteúdo que o modelo pode receber:\n\n- **Texto**: recebe conteúdo de texto. Obrigatório.\n- **Imagens**: recebe conteúdo de imagem.\n- **Vídeo**: recebe conteúdo de vídeo.\n- **Áudio**: Recebe gravações MP3 ou WAV diretamente. Não afeta a transcrição de voz.\n- **PDF**: recebe documentos PDF diretamente.",
+  "settings.modelProvider.audioInputHint":
+    "No momento, apenas o GPT-6.3 Astra recebe gravações pela API oficial da OpenAI ou por uma conta do ChatGPT / Codex. Em outras conexões, a opção é apenas salva.",
   "settings.modelProvider.help.outputModalities":
     "O tipo de conteúdo das respostas do modelo. No momento, apenas texto é suportado.",
   "settings.modelProvider.help.capabilities":

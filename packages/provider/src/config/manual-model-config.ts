@@ -15,11 +15,15 @@ export const manualModelConfigSchema = completeModelConfigDataSchema
         supportsMidConversationSystem: true,
       })
       .extend({
-        inputFormat: complete.properties.shape.inputFormat.pick({
-          supportsImage: true,
-          supportsVideo: true,
-          supportsPdf: true,
-        }),
+        // 旧手动规则没有音频字段，缺失表示沿用推荐值，不能当成用户显式关闭。
+        inputFormat: complete.properties.shape.inputFormat
+          .pick({
+            supportsImage: true,
+            supportsVideo: true,
+            supportsAudio: true,
+            supportsPdf: true,
+          })
+          .partial({ supportsAudio: true }),
       }),
     optionSpecs: complete.optionSpecs.pick({ reasoningLevel: true }).extend({
       maxOutputTokens: complete.optionSpecs.shape.maxOutputTokens.pick({ max: true }),
@@ -33,21 +37,24 @@ export function extractManualModelConfig(input: unknown): ManualModelConfig {
   return manualModelConfigSchema.parse(pickSchemaFields(manualModelConfigSchema, input));
 }
 
-/** 保留独立 enabled 和系统叶子；恢复智能配置及规则合成都使用同一字段归属。 */
-export function clearManualModelConfig(input: z.infer<typeof modelConfigDataSchema>) {
+/** 重置时清除所有可编辑覆盖，合成时只清除手动规则必须提供的字段。 */
+export function clearManualModelConfig(
+  input: z.infer<typeof modelConfigDataSchema>,
+  scope: "all" | "required" = "all",
+) {
   return modelConfigDataSchema.parse(
-    omitSchemaFields(manualModelConfigSchema.omit({ enabled: true }), input),
+    omitSchemaFields(manualModelConfigSchema.omit({ enabled: true }), input, scope),
   );
 }
 
-function omitSchemaFields(schema: z.ZodObject, input: unknown): unknown {
+function omitSchemaFields(schema: z.ZodObject, input: unknown, scope: "all" | "required"): unknown {
   if (!input || typeof input !== "object" || Array.isArray(input)) return input;
   return Object.fromEntries(
     Object.entries(input).flatMap(([key, value]) => {
       const child = schema.shape[key];
-      if (!child) return [[key, value]];
+      if (!child || (scope === "required" && child instanceof z.ZodOptional)) return [[key, value]];
       if (!(child instanceof z.ZodObject) || value == null) return [];
-      const remaining = omitSchemaFields(child, value);
+      const remaining = omitSchemaFields(child, value, scope);
       return remaining && typeof remaining === "object" && Object.keys(remaining).length
         ? [[key, remaining]]
         : [];

@@ -1,5 +1,7 @@
 # Todo130：智能配置开关与手动配置字段边界修正
 
+> [音频输入设置](../../../ui/chat-file-attachments.md#模型设置中的音频输入)已开放音频编辑。新手动规则保存音频开关，旧规则缺少该字段时仍继承推荐值。下文历史验证中的音频隐藏行为已变更。
+
 > 2026-09-12 后续裁决：[Todo134](todo-134-model-editor-basic-advanced-draft.md) 隐藏 MFJS / 输出类型，MFJS 退出手动可编辑 schema；保留本文“只固化可编辑字段”的通用机制。下文历史字段表的 MFJS 行不再有效。
 
 > 2026-09-11 执行结果：**本地实现与局部 review 完成，整批最终验收待执行**。领域 schema 定义可编辑叶子，提取/清理均复用 schema 结构；手动规则保留当前身份的系统基线，完整执行准入不放宽。文件 codec 仅规范化严格合法的旧完整手动规则，后续保存写新形状；未知/损坏形状仍拒绝。Todo131/125 布局与帮助另行接入，不属于本项已实现声明。
@@ -43,7 +45,7 @@
 | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
 | 上下文窗口                           | `properties.contextWindow`                                                                      |
 | 最大输出 Token 上限                  | `optionSpecs.maxOutputTokens.max`                                                               |
-| 图片、视频、PDF 输入                 | `properties.inputFormat.supportsImage / supportsVideo / supportsPdf`                            |
+| 图片、视频、音频、PDF 输入           | `properties.inputFormat.supportsImage / supportsVideo / supportsAudio / supportsPdf`            |
 | 结构化输出、原生搜索、对话中系统消息 | `properties.supportsJsonSchemaOutput / supportsNativeWebSearch / supportsMidConversationSystem` |
 | 推理档位及推理参数映射               | `optionSpecs.reasoningLevel.values / map`                                                       |
 | MFJS 工具 Schema                     | `properties.requiresMfjsToolSchema`                                                             |
@@ -52,7 +54,6 @@
 | ------------------------------ | ----------------------------------------------------------------------------- |
 | 最大输出 Token 请求参数映射    | `optionSpecs.maxOutputTokens.map`                                             |
 | 工具调用能力                   | `properties.supportsToolCall`                                                 |
-| 音频输入能力                   | `properties.inputFormat.supportsAudio`                                        |
 | 固定文本输入、文本输出声明     | `properties.inputFormat.supportsText`、`properties.outputFormat.supportsText` |
 
 模型 ID 属于身份，enabled 属于独立启停；两者不因切换模式而改写。enabled 继续保留现有可选/null 语义和个人明确值，不在关闭时从有效配置新复制一份启停覆盖。

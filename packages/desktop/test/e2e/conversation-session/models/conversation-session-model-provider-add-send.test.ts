@@ -361,7 +361,7 @@ async function openFirstModelMetadataDialog() {
       document.querySelectorAll<HTMLElement>('[role="dialog"] [data-model-input-modality]'),
     ).map((element) => element.dataset.modelInputModality),
   );
-  expect(visibleInputModalities).toEqual(["text", "image", "video", "pdf"]);
+  expect(visibleInputModalities).toEqual(["text", "image", "video", "audio", "pdf"]);
 }
 
 async function waitForCreatedProvider(

@@ -5401,7 +5401,9 @@ const idID: Record<string, string> = {
   "settings.modelProvider.help.maxOutputTokens":
     "Jumlah maksimum token yang boleh dihasilkan model dalam satu permintaan.\nJangan melebihi batas sebenarnya dari model.",
   "settings.modelProvider.help.inputModalities":
-    "Atur jenis konten yang dapat diterima model:\n\n- **Teks**: Menerima konten teks. Wajib dipilih.\n- **Gambar**: Menerima konten gambar.\n- **Video**: Menerima konten video.\n- **PDF**: Menerima dokumen PDF secara langsung.",
+    "Atur jenis konten yang dapat diterima model:\n\n- **Teks**: Menerima konten teks. Wajib dipilih.\n- **Gambar**: Menerima konten gambar.\n- **Video**: Menerima konten video.\n- **Audio**: Menerima rekaman MP3 atau WAV secara langsung. Tidak memengaruhi konversi suara ke teks.\n- **PDF**: Menerima dokumen PDF secara langsung.",
+  "settings.modelProvider.audioInputHint":
+    "Saat ini hanya GPT-6.3 Astra yang dapat menerima rekaman melalui API resmi OpenAI atau akun ChatGPT / Codex. Untuk koneksi lain, pengaturan ini hanya disimpan.",
   "settings.modelProvider.help.outputModalities":
     "Jenis konten dalam balasan model. Saat ini hanya teks yang didukung.",
   "settings.modelProvider.help.capabilities":

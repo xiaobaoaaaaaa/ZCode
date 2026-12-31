@@ -390,11 +390,10 @@ export class ModelConfigRules {
     for (const rule of this.#rules) {
       if (isExactModelRule(rule)) {
         if (rule.providerId !== input.providerId || rule.modelId !== input.modelId) continue;
-        // 手动规则要求所有可编辑叶子齐全，因此可直接覆盖；系统叶子继续来自当前身份的规则。
-        // 清空整份基线会既丢失系统映射，也迫使 UI 把旧模型的隐藏配置复制进个人规则。
+        // 只清除必填叶子，防止残缺的手动规则借推荐值通过校验。旧规则未保存的音频能力继续继承。
         result = (
           rule.type === "manual-provider-model"
-            ? ModelConfig.fromData(clearManualModelConfig(result.toJSON()))
+            ? ModelConfig.fromData(clearManualModelConfig(result.toJSON(), "required"))
             : result
         ).overlay(rule.config);
         continue;

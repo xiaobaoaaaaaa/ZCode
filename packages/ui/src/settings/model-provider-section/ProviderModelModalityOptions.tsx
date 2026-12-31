@@ -2,21 +2,16 @@ import { LockKeyholeIcon } from "lucide-react";
 import { cn } from "@/components/lib/utils.js";
 import { Button } from "@/components/ui/button.js";
 import { useZCodeIntl } from "@/i18n/IntlProvider.js";
-import type { ProviderModelInputFormatDraft } from "@/settings/model-provider-section/ProviderModelMetadata.js";
+import {
+  EDITABLE_INPUT_MODALITIES,
+  type ProviderModelInputFormatDraft,
+} from "@/settings/model-provider-section/ProviderModelMetadata.js";
 import { modelEditorControlStyle } from "@/settings/model-provider-section/modelEditorControlStyle.js";
 import { ModelOptionCheckbox } from "@/settings/model-provider-section/ProviderModelMetadataFields.js";
 
-// PDF 已经是正式的模型输入事实和可执行附件能力，旧列表漏掉它后用户无法修正该事实。
-// Audio 仍没有设置页附件入口，因此继续只在 Draft 中无损保留。
-const INPUT_MODALITY_OPTIONS = ["text", "image", "video", "pdf"] as const;
+const INPUT_MODALITY_OPTIONS = [["text", "supportsText"], ...EDITABLE_INPUT_MODALITIES] as const;
 
-const INPUT_MODALITY_FIELDS = {
-  image: "supportsImage",
-  video: "supportsVideo",
-  pdf: "supportsPdf",
-} as const satisfies Record<Exclude<(typeof INPUT_MODALITY_OPTIONS)[number], "text">, string>;
-
-type VisibleModelFormat = (typeof INPUT_MODALITY_OPTIONS)[number];
+type VisibleModelFormat = (typeof INPUT_MODALITY_OPTIONS)[number][0];
 type ProviderModelInputFormatOverlay = Partial<
   Record<keyof ProviderModelInputFormatDraft, boolean | null>
 >;
@@ -75,17 +70,11 @@ export function ProviderModelInputModalityOptions({
   personalValue?: ProviderModelInputFormatOverlay | null;
   overrideFields?: ReadonlySet<string>;
 }) {
-  const selected = {
-    text: value.supportsText,
-    image: value.supportsImage,
-    video: value.supportsVideo,
-    pdf: value.supportsPdf,
-  };
+  const { intl } = useZCodeIntl();
   return (
     <div className="flex flex-wrap gap-2">
-      {INPUT_MODALITY_OPTIONS.map((modality) => {
+      {INPUT_MODALITY_OPTIONS.map(([modality, field]) => {
         const disabled = modality === "text";
-        const field = disabled ? "supportsText" : INPUT_MODALITY_FIELDS[modality];
         const overridden =
           !disabled &&
           (overrideFields
@@ -95,7 +84,7 @@ export function ProviderModelInputModalityOptions({
           <div key={modality}>
             <ModalityOption
               modality={modality}
-              selected={disabled || selected[modality]}
+              selected={disabled || value[field]}
               disabled={disabled}
               overridden={overridden}
               onToggle={
@@ -107,6 +96,11 @@ export function ProviderModelInputModalityOptions({
           </div>
         );
       })}
+      {value.supportsAudio && (
+        <p className="basis-full text-ui-sm text-foreground-subtle" data-model-audio-hint="true">
+          {intl.formatMessage({ id: "settings.modelProvider.audioInputHint" })}
+        </p>
+      )}
     </div>
   );
 }

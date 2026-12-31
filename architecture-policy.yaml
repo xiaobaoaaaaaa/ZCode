@@ -2934,6 +2934,10 @@ exceptions:
     rule: unmanaged-new-file
     paths: [packages/desktop/src/main/resourceManagerStorage.ts]
     reason: 已准入的官方存储 IPC 仅接入 Personal 既有资料目录隔离；StorageService 仍是唯一扫描 owner，不新增持久化或扩大 desktop 模块。见 docs/specs/upstream-3.18.0-personal-integration.md。
+  - id: personal-upstream-manual-model-audio
+    rule: unmanaged-new-file
+    paths: [packages/provider/src/config/manual-model-config.ts]
+    reason: 已准入的官方手动配置 schema 增加音频输入，兼容旧规则缺省继承。字段提取、重置和合成仍由原 Provider 模块负责，不新增文件或跨模块依赖。见 docs/ui/chat-file-attachments.md「模型设置中的音频输入」。
   - id: personal-upstream-provider-access-schema
     rule: unmanaged-new-file
     paths: [packages/provider/src/config/provider-data-schema.ts]

@@ -10,6 +10,14 @@ import {
 
 export type ProviderModelInputFormatDraft = ModelInputFormatData;
 
+/** 展示顺序和个人覆盖共用一个映射，避免出现可以勾选却没有保存的输入类型。 */
+export const EDITABLE_INPUT_MODALITIES = [
+  ["image", "supportsImage"],
+  ["video", "supportsVideo"],
+  ["audio", "supportsAudio"],
+  ["pdf", "supportsPdf"],
+] as const satisfies readonly (readonly [string, keyof ProviderModelInputFormatDraft])[];
+
 export interface ProviderModelDraftValues {
   idValue: string;
   contextWindowValue: string;
@@ -175,6 +183,7 @@ export function resolveProviderModelDraftCommit({
       ...currentModel.config.properties?.inputFormat,
       supportsImage: draft.inputFormatValue.supportsImage,
       supportsVideo: draft.inputFormatValue.supportsVideo,
+      supportsAudio: draft.inputFormatValue.supportsAudio,
       supportsPdf: draft.inputFormatValue.supportsPdf,
     },
     outputFormat: currentModel.config.properties?.outputFormat,
@@ -210,7 +219,7 @@ export function resolveProviderModelDraftCommit({
     if (draft.overriddenFieldsValue?.includes(`${key}Value`))
       assignMutable(personalProperties, key, effectiveProperties[key]);
   }
-  for (const key of ["supportsImage", "supportsVideo", "supportsPdf"] as const) {
+  for (const [, key] of EDITABLE_INPUT_MODALITIES) {
     if (
       draft.overriddenFieldsValue?.includes(`inputFormatValue.${key}`) ||
       draft.inputFormatValue[key] !== currentModel.config.properties?.inputFormat?.[key]
@@ -386,23 +395,6 @@ function buildPersonalProperties({
       inherited?.[key],
     );
   }
-  const input = { ...current?.inputFormat } as Record<string, unknown>;
-  applyInteractiveSparseLeaf(
-    input,
-    "supportsImage",
-    effective.inputFormat?.supportsImage,
-    currentEffective?.inputFormat?.supportsImage,
-    inherited?.inputFormat?.supportsImage,
-  );
-  applyInteractiveSparseLeaf(
-    input,
-    "supportsVideo",
-    effective.inputFormat?.supportsVideo,
-    currentEffective?.inputFormat?.supportsVideo,
-    inherited?.inputFormat?.supportsVideo,
-  );
-  if (Object.keys(input).length > 0) result.inputFormat = input;
-  else delete result.inputFormat;
   return result as NonNullable<ModelConfigObject["properties"]>;
 }
 

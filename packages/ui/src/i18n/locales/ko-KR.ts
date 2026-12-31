@@ -4894,7 +4894,9 @@ const koKR: Record<string, string> = {
   "settings.modelProvider.help.maxOutputTokens":
     "단일 모델 요청이 생성할 수 있는 최대 토큰 수입니다.\n모델의 실제 한도를 초과하지 마세요.",
   "settings.modelProvider.help.inputModalities":
-    "모델이 받을 수 있는 콘텐츠 유형을 설정합니다.\n\n- **텍스트**: 텍스트 콘텐츠를 받습니다. 필수입니다.\n- **이미지**: 이미지 콘텐츠를 받습니다.\n- **동영상**: 동영상 콘텐츠를 받습니다.\n- **PDF**: PDF 문서를 직접 받습니다.",
+    "모델이 받을 수 있는 콘텐츠 유형을 설정합니다.\n\n- **텍스트**: 텍스트 콘텐츠를 받습니다. 필수입니다.\n- **이미지**: 이미지 콘텐츠를 받습니다.\n- **동영상**: 동영상 콘텐츠를 받습니다.\n- **오디오**: MP3 또는 WAV 녹음을 직접 받습니다. 음성 텍스트 변환에는 영향을 주지 않습니다.\n- **PDF**: PDF 문서를 직접 받습니다.",
+  "settings.modelProvider.audioInputHint":
+    "현재 GPT-6.3 Astra만 공식 OpenAI API 또는 ChatGPT / Codex 계정을 통해 녹음을 받을 수 있습니다. 다른 연결에서는 이 설정만 저장됩니다.",
   "settings.modelProvider.help.outputModalities":
     "모델 응답의 콘텐츠 유형입니다. 현재는 텍스트만 지원합니다.",
   "settings.modelProvider.help.capabilities":

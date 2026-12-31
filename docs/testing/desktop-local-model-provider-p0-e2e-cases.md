@@ -122,21 +122,25 @@ P0-01 已满足当前目标中的“详细描述、实际验证、转正后重�
 
 ### 测试场景
 
-用户在桌面端本地默认 workspace 中打开设置页，新增一个本 case 唯一命名的 custom provider，填写 DeepSeek replay endpoint、API Key 和目标模型。添加模型弹窗全部字段平铺：上下文窗口默认 1,000,000，最大输出默认 128,000；输入类型默认且锁定 Text，可选择 Image/Video，Audio/PDF 暂不展示；输出类型当前固定 Text。输入目标模型后显示 catalog 查询状态并自动回填最大输出，用户选择 Image、覆盖回填值后保存；provider 创建完成后再进入编辑模型弹窗取消 Image 并修改最大输出。保存后回到聊天框选择新增模型并首发。
+用户在桌面端本地默认 workspace 中打开设置页，从同一个 DeepSeek 模板创建两个不同名称的供应商实例。打开目标实例的模型编辑器，检查输入类型按 Text / Image / Video / Audio / PDF 排列。修改最大输出后回到聊天框选择新增模型并首发。
 
-这条 case 验证“设置页新增 provider 与模型元数据配置 -> 本地配置持久化 -> 聊天框 provider/model registry 同步 -> 真实 provider 请求”的最短正向链路。catalog 未匹配、未声明、查询失败和迟到结果由交互单测覆盖；E2E 不把启动时已预置的 DeepSeek provider 视为新增，也不覆盖 remote、queue、stop、fork、provider 故障或多 session 隔离。
+配套设置回归 `settings/providers/provider-model-smart-config.test.ts` 的 SC90-01 覆盖手动切换各输入类型、保存重开、智能配置下单独覆盖音频与重置。切回智能配置后不保留手动音频值，取消重置不写盘。
+
+2026-12-31 Windows Electron 验证：首次合跑时输入法日志占用测试目录，第二个 worker 在启动前中止。改用独立目录后，SC90-01 和 F98-03 均通过（`packages/desktop/.e2e-artifacts/desktop-e2e-20261231-121114-901/test-results.ndjson`），I08 通过（`packages/desktop/.e2e-artifacts/desktop-e2e-20261231-120949-692/summary.md`）。这些用例不验证真实录音上传。
+
+I08 验证设置页新增实例、模型配置持久化、聊天框选择和首发请求。请求发往本地 replay 服务。
 
 ### 操作步骤
 
 1. 清理并准备 E2E app data，启动桌面端本地默认工作区。
 2. 进入设置页的模型供应商分区。
-3. 点击“添加自定义供应商”导航项。
-4. 填写唯一 provider 名称、DeepSeek replay Base URL、API Key。
-5. 确认新增模型 metadata 弹窗字段全部平铺，Context=1M、Max Output=128K；输入 Text 和输出 Text 均锁定。
-6. 输入目标模型 ID，确认查询期间 loading、最大输出仍可编辑且保存禁用；等待真实 catalog 回填最大输出 Token，并确认 Context 仍为 1M。
-7. 选择 Image、覆盖最大输出并提交模型 draft；点击“添加供应商”，等待模态与数值写入本地配置。
-8. 重新进入模型编辑弹窗，确认 Image 与最大输出正确回显；取消 Image、修改最大输出并提交，再等待配置持久化。
-9. 返回聊天框，打开模型列表，选择新增 provider 下的目标模型。
+3. 从 DeepSeek 模板创建两个实例，分别设置名称、replay Base URL 和测试 API Key。
+4. 确认两个实例的 ID 不同。
+5. 编辑第二个实例的模型，确认输入类型顺序和最大输出推荐值 384,000。
+6. 将最大输出改为 64,000 并保存。
+7. 重新打开编辑器，重置表单并保存，再次将最大输出改为 64,000。
+8. 确认修改仅保存到第二个实例。
+9. 返回聊天框，选择第二个实例的 `deepseek-flash` 并设置思考深度为 `high`。
 10. 发送带 `E2E_MODEL_PROVIDER_ADD_SEND` marker 的普通文本。
 11. 等待用户消息、DeepSeek 请求抓包、assistant 回复和最终 idle 状态。
 
@@ -146,21 +150,21 @@ P0-01 已满足当前目标中的“详细描述、实际验证、转正后重�
 | ------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | P0-02-A | 默认本地工作区已打开，主聊天视图可交互                                                                  | 证明从桌面本地真实入口开始                                     | `waitForWorkspaceApp(DEFAULT_WORKSPACE)`                                                                    |
 | P0-02-B | 设置页模型供应商分区可进入                                                                              | 证明用户通过真实 UI 配置 provider                              | `openModelProviderSettings()`                                                                               |
-| P0-02-C | 新增 custom provider 表单可填写名称、Base URL、API Key                                                  | 证明设置页新增入口可用，不依赖预置配置                         | `setInputValueByIdDom(...)`                                                                                 |
-| P0-02-D | 新增模型弹窗无“高级”折叠，字段全部平铺；Context=1M、Max Output=128K                                     | 证明新默认值和扁平信息架构走真实 UI                            | `assertFlatMetadataDefaults()`                                                                              |
-| P0-02-E | 输入 Text 默认选中且不可取消，Image/Video 可切换且 Audio/PDF 不展示，输出只展示锁定 Text                | 证明类型选择和当前输出边界                                     | `assertFlatMetadataDefaults()`、`setInputModalitySelected(...)`                                             |
-| P0-02-F | 输入目标 ID 后 pending/loading、最大输出仍可编辑但保存禁用；真实 catalog 回填最大输出且 Context 仍为 1M | 证明 catalog 时序、用户输入优先和提交保护                      | `setModelIdAndAssertCatalogPending(...)`、`waitForCatalogMaxOutputTokens(...)`                              |
-| P0-02-G | 用户选择 Image、覆盖回填值后可提交模型                                                                  | 证明模型元数据原子提交                                         | `addModelThroughMetadataDialog(...)`、`clickModelMetadataSave()`                                            |
-| P0-02-H | 新 provider 持久化 apiKey、endpoint、最大输出、`input=[text,image]`、`output=[text]` 和显式来源标记     | 证明模态及来源持久化真实收口                                   | `waitForCreatedProvider(...)`                                                                               |
-| P0-02-I | 编辑弹窗平铺回显 Image 和最大输出；取消 Image、修改最大输出后保存                                       | 证明 Edit 模式读取并更新已有模型元数据                         | `editModelMetadata(...)`、`clickModelMetadataSave()`                                                        |
+| P0-02-C | 从模板创建供应商并保存名称、Base URL 和 API Key                                                         | 验证实例持久化                                                 | `createAndConfigureTemplateProvider(...)`                                                                   |
+| P0-02-D | 同一模板的两个实例 ID 不同                                                                              | 验证实例身份隔离                                               | `createCustomUpstreamProvider(...)`                                                                         |
+| P0-02-E | 编辑器按 Text / Image / Video / Audio / PDF 展示输入类型                                                | 检查音频的位置并保留其他类型                                   | `visibleInputModalities`                                                                                    |
+| P0-02-F | 推荐最大输出通过占位符展示                                                                              | 验证继承状态                                                   | `editModelMaxOutputTokens(...)`                                                                             |
+| P0-02-G | 显式修改后可保存                                                                                        | 验证模型编辑提交                                               | `clickModelMetadataSave()`                                                                                  |
+| P0-02-H | 重置表单后恢复推荐值                                                                                    | 验证编辑与重置                                                 | `restoreModelDefaults(...)`                                                                                 |
+| P0-02-I | 第一个实例未写入第二个实例的覆盖                                                                        | 验证模型配置隔离                                               | `hasPersonalMaxOutputOverride(...)`                                                                         |
 | P0-02-J | 编辑后的最大输出 Token 再次持久化                                                                       | 证明修改值沿用现有 provider 保存链路                           | `waitForCreatedProvider(...)`                                                                               |
 | P0-02-K | 聊天框模型列表能展示并选择新增 provider 下模型                                                          | 证明当前 Environment Registry 刷新后 Model Selection View 生效 | `selectUpstreamProviderModelById(...providerId...)`                                                         |
 | P0-02-L | 工具栏 currentValue 保留新增 provider id                                                                | 证明同名模型不会退化成裸 model 名匹配                          | `assertSelectedAddedProviderModel(...)`                                                                     |
-| P0-02-M | 发送后输入框清空，用户消息可见                                                                          | 证明普通首发走真实 composer 交互                               | `waitForComposerText("")`、`waitForUserMessageContaining(marker)`                                           |
+| P0-02-M | 发送后输入框清空，用户消息可见                                                                          | 证明普通首发走真实 composer 交互                               | `waitForV4ComposerText("")`、`waitForV4UserMessageContaining(marker)`                                           |
 | P0-02-N | 捕获到包含本次 marker 的 DeepSeek 主请求                                                                | 证明 assistant 回复来自真实 provider 请求                      | `waitForUpstreamNetworkCapture(marker)`                                                                     |
-| P0-02-O | 请求 body 使用目标模型、当前思考深度和编辑后的最大输出 Token                                            | 证明模型高级配置最终进入真实 runtime 请求                      | `assertUpstreamRequestCapture`、`assertUpstreamThoughtLevelCapture`、`readRequestNumber(..., "max_tokens")` |
-| P0-02-P | assistant 回复包含约定 token                                                                            | 证明 replay 响应被 UI 正确消费                                 | `waitForAssistantMessageContaining(E2E_REPLY_TOKEN)`                                                        |
-| P0-02-Q | 首轮完成后 session 回到 idle 且 queue=0                                                                 | 证明新增 provider 首发链路完整收口                             | `waitForChatState(snapshot.state === "idle" && snapshot.queueCount === 0)`                                  |
+| P0-02-O | 请求 body 使用目标模型、当前思考深度和编辑后的最大输出 Token                                            | 证明模型高级配置最终进入真实 runtime 请求                      | `assertUpstreamRequestCapture`、`assertUpstreamThoughtLevelCapture`、`readRequestNumber(..., "max_completion_tokens")` |
+| P0-02-P | assistant 回复包含约定 token                                                                            | 证明 replay 响应被 UI 正确消费                                 | `waitForV4AssistantMessageContaining(E2E_REPLY_TOKEN)`                                                        |
+| P0-02-Q | 首轮完成后 session 回到 idle 且 queue=0                                                                 | 证明新增 provider 首发链路完整收口                             | `waitForV4ConversationState(snapshot.state === "idle" && snapshot.queueCount === 0)`                                  |
 
 ### Fixture 合同
 

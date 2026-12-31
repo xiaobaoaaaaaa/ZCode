@@ -18,6 +18,7 @@ const footer = () => $('[data-model-settings-footer="true"]');
 const mode = () => $('[data-model-recommended-config="true"] [role="switch"]');
 const idInput = () => $('[data-model-identity-row="true"] input');
 const context = () => $('[data-model-settings-group="tokens"] input');
+const audio = () => $('[data-model-input-modality="audio"]');
 const expandAdvanced = async () => {
   await $("[data-model-advanced-trigger]").click();
   // 高级区展开时仍在裁切并移动能力开关，原生 click 成功不保证点中目标。
@@ -114,6 +115,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       const formats = [
         ["image", "supportsImage"],
         ["video", "supportsVideo"],
+        ["audio", "supportsAudio"],
         ["pdf", "supportsPdf"],
       ] as const;
       const expectedFormats: Record<string, boolean> = {};
@@ -179,6 +181,12 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       ).toBe(0);
       await mode().click();
       await mode().waitForEnabled({ timeout: 15000 });
+      expect(await audio().getAttribute("data-personal-override")).toBe("false");
+      const inheritedAudio = (await audio().getAttribute("aria-pressed")) === "true";
+      await audio().click();
+      expect(await audio().getAttribute("aria-pressed")).toBe(String(!inheritedAudio));
+      expect(await audio().getAttribute("data-personal-override")).toBe("true");
+      expect(await $("[data-model-audio-hint]").isExisting()).toBe(!inheritedAudio);
       await context().setValue("234567");
       await finish(true);
       await footer().waitForExist({ reverse: true, timeout: 15000 });
@@ -186,8 +194,14 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       expect(smart?.type).toBe("provider-model");
       expect(smart?.config.enabled).toBe(false);
       expect(smart?.config.properties?.contextWindow).toBe(234567);
+      expect(smart?.config.properties?.inputFormat?.toJSON()).toEqual({
+        supportsAudio: !inheritedAudio,
+      });
       expect(smart?.config.optionSpecs?.maxOutputTokens).toBeUndefined();
       await row().$("button:has(svg.lucide-pencil)").click();
+      await expandAdvanced();
+      expect(await audio().getAttribute("aria-pressed")).toBe(String(!inheritedAudio));
+      expect(await audio().getAttribute("data-personal-override")).toBe("true");
       expect(await context().getAttribute("data-personal-override")).toBe("true");
       expect(await context().getValue()).toBe("234567");
       const beforeRestore = await readFile(getE2EAppDataPaths().configFile, "utf8");
@@ -196,6 +210,8 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await restore().click();
       await browser.waitUntil(async () => (await context().getValue()) === "", { timeout: 15000 });
       expect(await mode().getAttribute("aria-checked")).toBe("true");
+      expect(await audio().getAttribute("aria-pressed")).toBe(String(inheritedAudio));
+      expect(await audio().getAttribute("data-personal-override")).toBe("false");
       expect(await readFile(getE2EAppDataPaths().configFile, "utf8")).toBe(beforeRestore);
       await finish(false);
       await row().$("button:has(svg.lucide-pencil)").click();
@@ -207,6 +223,7 @@ describe("Todo90/92 添加与编辑共享智能配置", () => {
       await footer().waitForExist({ reverse: true, timeout: 15000 });
       const restored = (await repository.read()).models.getExact(providerId, modelId);
       expect(restored?.properties?.contextWindow).toBe(345678);
+      expect(restored?.properties?.inputFormat?.supportsAudio).toBeUndefined();
       expect(restored?.enabled).toBe(false);
     } finally {
       repository.dispose();

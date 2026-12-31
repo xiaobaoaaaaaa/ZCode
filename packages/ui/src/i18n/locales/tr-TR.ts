@@ -5426,7 +5426,9 @@ const trTR: Record<string, string> = {
   "settings.modelProvider.help.maxOutputTokens":
     "Modelin tek bir isteğe yanıt olarak üretebileceği en yüksek token sayısı.\nModelin gerçek sınırını aşmayın.",
   "settings.modelProvider.help.inputModalities":
-    "Modelin alabileceği içerik türlerini belirleyin:\n\n- **Metin**: Metin içeriği alır. Zorunludur.\n- **Görseller**: Görsel içerik alır.\n- **Video**: Video içeriği alır.\n- **PDF**: PDF belgelerini doğrudan alır.",
+    "Modelin alabileceği içerik türlerini belirleyin:\n\n- **Metin**: Metin içeriği alır. Zorunludur.\n- **Görseller**: Görsel içerik alır.\n- **Video**: Video içeriği alır.\n- **Ses**: MP3 veya WAV kayıtlarını doğrudan alır. Konuşmayı metne dönüştürmeyi etkilemez.\n- **PDF**: PDF belgelerini doğrudan alır.",
+  "settings.modelProvider.audioInputHint":
+    "Şu anda yalnızca GPT-6.3 Astra, resmî OpenAI API’si veya ChatGPT / Codex hesabı üzerinden ses kayıtlarını alabilir. Diğer bağlantılarda yalnızca bu ayar kaydedilir.",
   "settings.modelProvider.help.outputModalities":
     "Modelin yanıtlarında kullandığı içerik türü. Şu anda yalnızca metin destekleniyor.",
   "settings.modelProvider.help.capabilities":
